@@ -8,7 +8,11 @@
 
 ## Watch the launch video
 
-[![Watch the EasyBilling launch video](docs/media/easybilling-launch.jpg)](docs/media/easybilling-launch.mp4)
+
+
+https://github.com/user-attachments/assets/ac47d6a2-99ca-402a-8cb9-393b8eb588ce
+
+
 
 **[Watch the 22-second EasyBilling launch video](docs/media/easybilling-launch.mp4)** · A guided look at secure shop access, fast POS billing, and purchase tracking.
 
