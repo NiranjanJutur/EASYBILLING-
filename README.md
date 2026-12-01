@@ -43,10 +43,10 @@ GST & Compliance	36 Indian state codes, item GST rates, HSN-ready product data, 
 Reports	Owner dashboard, daily sales summaries, bill history, low-stock visibility, and accountant reports
 Input Tools	Continuous rear-camera barcode scanning, camera capture, handwritten-slip processing, voice input, and manual catalogue search
 AI Assistance	Optional product/slip recognition and stock insights when configured
-Privacy & Local Mode	Local-first storage, generic demo data, and optional cloud synchronization via Supabase
+Privacy & Local Mode	Local-first storage with an empty, ready-for-your-business catalogue and optional cloud synchronization via Supabase
 📱 Screens & Views
 First-Launch Onboarding: 6-step shop setup (Language, Shop Details, State GST, 4-digit PIN, UPI VPA)
-Store Authentication: 4-digit PIN numeric keypad with store selector and language switcher
+Store Authentication: 4-digit PIN numeric keypad and language switcher; store choice appears only when multiple stores are configured
 Home & Quick Actions: Today's sales metrics, quick scan, slip processing, new bill
 Billing POS: Product catalogue grid, live stock indicators, active cart, and multi-mode payment checkout
 Inventory Management: Products, stock alerts, suppliers, purchase entries, and godown stock
@@ -87,8 +87,7 @@ copy .env.example .env
 
 # macOS / Linux
 cp .env.example .env
-
-Note: The template default is DATA_MODE=LOCAL. No cloud account, API key, or database setup is required for local billing.
+Note: The template default is DATA_MODE=LOCAL. No cloud account, API key, or database setup is required for local billing. New local installations start with empty products, customers, suppliers, purchases, and sales—add your own records during setup.
 
 3. Start the Application
 
@@ -107,9 +106,10 @@ npm run android
 
 EasyBilling is local-first. Optional Supabase synchronization is available for multi-counter or multi-device setups:
 
-Set DATA_MODE=SUPABASE in .env.
-Add your public Supabase URL and anonymous key.
+Set DATA_MODE=SUPABASE (and VITE_DATA_MODE=SUPABASE for web) in .env.
+Add your public Supabase URL and anonymous key, plus the VITE_ equivalents for web.
 Database migrations and Edge Functions are located under supabase/.
+See SUPABASE_SETUP.md for the required migration order. Do not add credentials to Git.
 🎬 Marketing & Promo Video (Remotion)
 
 This repository includes an automated video generator built with Remotion:

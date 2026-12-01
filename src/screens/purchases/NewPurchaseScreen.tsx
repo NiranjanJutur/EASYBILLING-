@@ -15,6 +15,7 @@ const validateSupplier = (s: any) => supplierService.validateSupplier(s);
 import type { Product } from '../../models/Product';
 import type { Supplier, SupplierInput, NewPurchaseItem, SUPPLIER_PAYMENT_MODES } from '../../models/Supplier';
 import { useSession } from '../../context/SessionContext';
+import { COLORS } from '../../config/theme';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const GST_RATES = [0, 5, 12, 18, 28];
@@ -169,7 +170,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
   if (loading) return (
     <View style={styles.center}>
-      <ActivityIndicator size="large" color="#3B5BDB" />
+      <ActivityIndicator size="large" color={COLORS.PRIMARY} />
     </View>
   );
 
@@ -180,7 +181,10 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
         <TouchableOpacity onPress={() => navigation?.goBack()}>
           <Text style={styles.backBtn}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>New Purchase</Text>
+        <View>
+          <Text style={styles.headerEyebrow}>STOCK IN</Text>
+          <Text style={styles.headerTitle}>New Purchase</Text>
+        </View>
       </View>
 
       {/* Supplier */}
@@ -383,7 +387,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
       <View style={{ height: 60 }} />
 
       {/* Product picker modal */}
-      <Modal visible={showProductPicker} animationType="slide" transparent>
+      <Modal visible={showProductPicker} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -416,7 +420,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
       </Modal>
 
       {/* Supplier picker modal */}
-      <Modal visible={showSupplierPicker} animationType="slide" transparent>
+      <Modal visible={showSupplierPicker} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -453,7 +457,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
       </Modal>
 
       {/* New supplier modal */}
-      <Modal visible={showNewSupplier} animationType="slide" transparent>
+      <Modal visible={showNewSupplier} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -485,20 +489,21 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: '#f8f9fa' },
+  container:    { flex: 1, backgroundColor: COLORS.BACKGROUND },
   center:       { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header:       { backgroundColor: '#3B5BDB', paddingHorizontal: 16, paddingVertical: 14, paddingTop: 20, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  header:       { backgroundColor: COLORS.PRIMARY, paddingHorizontal: 20, paddingVertical: 16, paddingTop: 22, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
   backBtn:      { color: '#fff', fontSize: 16 },
-  headerTitle:  { fontSize: 18, fontWeight: '700', color: '#fff' },
-  section:      { backgroundColor: '#fff', margin: 10, marginBottom: 0, borderRadius: 10, padding: 14 },
+  headerEyebrow:{ color: 'rgba(255,255,255,0.68)', fontSize: 10, fontWeight: '800', letterSpacing: 1.2, marginBottom: 4 },
+  headerTitle:  { fontSize: 22, fontWeight: '800', letterSpacing: -0.35, color: '#fff' },
+  section:      { backgroundColor: COLORS.WHITE, marginHorizontal: 16, marginTop: 12, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: COLORS.BORDER },
   label:        { fontSize: 13, fontWeight: '500', color: '#555', marginBottom: 6 },
   miniLabel:    { fontSize: 11, color: '#888', marginTop: 6, marginBottom: 2 },
-  input:        { backgroundColor: '#f2f2f2', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, color: '#333' },
+  input:        { backgroundColor: COLORS.SURFACE, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
   miniInput:    { backgroundColor: '#f2f2f2', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 13, color: '#333' },
   row:          { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 6 },
-  addBtn:       { backgroundColor: '#3B5BDB', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 10, marginLeft: 8 },
-  addBtnText:   { color: '#fff', fontWeight: '500', fontSize: 13 },
-  itemCard:     { backgroundColor: '#f8f9fa', borderRadius: 8, padding: 10, marginBottom: 8, borderWidth: 0.5, borderColor: '#eee' },
+  addBtn:       { backgroundColor: COLORS.PRIMARY, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, marginLeft: 8 },
+  addBtnText:   { color: '#fff', fontWeight: '800', fontSize: 13 },
+  itemCard:     { backgroundColor: COLORS.SURFACE, borderRadius: 12, padding: 10, marginBottom: 8, borderWidth: 1, borderColor: COLORS.BORDER },
   removeBtn:    { paddingHorizontal: 10, paddingVertical: 8 },
   removeBtnText:{ fontSize: 18, color: '#e03131' },
   itemTotal:    { fontSize: 12, color: '#3B5BDB', fontWeight: '500', marginTop: 4, textAlign: 'right' },
@@ -511,14 +516,14 @@ const styles = StyleSheet.create({
   addItemBtnText: { color: '#3B5BDB', fontWeight: '500', fontSize: 13 },
   chipRow:      { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip:         { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 0.5, borderColor: '#ddd' },
-  chipActive:   { backgroundColor: '#3B5BDB', borderColor: '#3B5BDB' },
+  chipActive:   { backgroundColor: COLORS.PRIMARY, borderColor: COLORS.PRIMARY },
   chipText:     { fontSize: 12, color: '#555' },
   chipTextActive: { color: '#fff', fontWeight: '500' },
-  totalsBox:    { marginTop: 10, padding: 10, backgroundColor: '#f8f9fa', borderRadius: 8 },
+  totalsBox:    { marginTop: 10, padding: 10, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 12 },
   totalRow:     { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   totalLabel:   { fontSize: 13, color: '#666' },
-  submitBtn:    { marginHorizontal: 10, marginTop: 14, backgroundColor: '#2f9e44', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
-  submitBtnText:{ color: '#fff', fontSize: 16, fontWeight: '600' },
+  submitBtn:    { marginHorizontal: 16, marginTop: 16, backgroundColor: COLORS.PRIMARY, borderRadius: 14, paddingVertical: 15, alignItems: 'center', shadowColor: '#1E6B3C', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.22, shadowRadius: 8, elevation: 5 },
+  submitBtnText:{ color: '#fff', fontSize: 15, fontWeight: '800' },
   emptyText:    { textAlign: 'center', color: '#999', padding: 20 },
   // Modals
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },

@@ -24,13 +24,18 @@ import UpiQrModal from '../../components/UpiQrModal';
 // Sub-Components
 // ────────────────────────────────────────────────────────────────────────────────
 
-const StatCard = ({ icon, label, value, color, small }: {
-    icon: string; label: string; value: string; color: string; small?: boolean;
+const StatCard = ({ icon, label, value, color, detail, featured }: {
+    icon: string; label: string; value: string; color: string; detail?: string; featured?: boolean;
 }) => (
-    <View style={[styles.statCard, small && styles.statCardSmall]}>
-        <Text style={styles.statIcon}>{icon}</Text>
-        <Text style={[styles.statValue, { color }]} numberOfLines={1}>{value}</Text>
-        <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
+    <View style={[styles.statCard, featured && styles.statCardFeatured]}>
+        <View style={[styles.statIconWrap, { backgroundColor: color + '16' }]}>
+            <Text style={styles.statIcon}>{icon}</Text>
+        </View>
+        <View style={styles.statCopy}>
+            <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
+            <Text style={[styles.statValue, { color }]} numberOfLines={1}>{value}</Text>
+            {detail ? <Text style={styles.statDetail} numberOfLines={1}>{detail}</Text> : null}
+        </View>
     </View>
 );
 
@@ -222,15 +227,17 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
     return (
         <ScrollView
             style={styles.container}
+            contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
             refreshControl={
                 <RefreshControl refreshing={refreshing} onRefresh={loadData} colors={[COLORS.PRIMARY]} />
             }
         >
             {/* ── Hero ─────────────────────────────────────────────────────── */}
-            <View style={[styles.hero, { backgroundColor: activeStore.color }]}>
+            <View style={[styles.hero, { backgroundColor: activeStore.color || COLORS.PRIMARY }]}>
                 <View style={styles.heroTop}>
                     <View style={{ flex: 1 }}>
+                        <Text style={styles.heroEyebrow}>TODAY'S COMMAND CENTER</Text>
                         <Text style={styles.greeting}>{activeStore.name}</Text>
                         <Text style={styles.heroDate}>{todayStr}</Text>
                     </View>
@@ -250,20 +257,43 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                         </TouchableOpacity>
                     </View>
                 </View>
-                <Text style={styles.appCaption}>{t.caption}</Text>
-                {refreshAgo ? (
-                    <Text style={styles.heroRefresh}>Last updated {refreshAgo}</Text>
-                ) : null}
-                <View style={{ marginTop: 10, alignSelf: 'flex-start' }}>
-                    <SyncStatusPill onSynced={loadData} />
+                <View style={styles.heroFooter}>
+                    <Text style={styles.appCaption}>{t.caption}</Text>
+                    <View style={styles.heroStatus}>
+                        <SyncStatusPill onSynced={loadData} />
+                        {refreshAgo ? <Text style={styles.heroRefresh}>{refreshAgo}</Text> : null}
+                    </View>
                 </View>
             </View>
 
-
+            <View style={styles.metricsWrap}>
+                <View style={styles.sectionHeadingRow}>
+                    <View>
+                        <Text style={styles.sectionEyebrow}>LIVE SNAPSHOT</Text>
+                        <Text style={styles.dashboardTitle}>Today at a glance</Text>
+                    </View>
+                    <TouchableOpacity style={styles.refreshButton} onPress={loadData} activeOpacity={0.75}>
+                        <Text style={styles.refreshButtonText}>{refreshing ? 'Refreshing…' : '↻ Refresh'}</Text>
+                    </TouchableOpacity>
+                </View>
+                <View style={styles.statsRow}>
+                    <StatCard icon="↗" label="Sales today" value={formatCurrency(todaySales)} color={COLORS.PRIMARY} detail={`${billsToday} bills raised`} featured />
+                    <StatCard icon="◌" label="Outstanding" value={formatCurrency(totalOutstanding)} color={COLORS.ERROR} detail="Customer credit" />
+                    <StatCard icon="₹" label="Cash collected" value={formatCurrency(cashCollection)} color={COLORS.SUCCESS} detail="Settled today" />
+                    <StatCard icon="⇄" label="UPI collected" value={formatCurrency(upiCollection)} color={COLORS.INFO} detail="Digital payments" />
+                </View>
+                {isOwner && <View style={styles.complianceRow}>
+                    <View style={styles.complianceCard}><Text style={styles.complianceIcon}>✓</Text><View><Text style={styles.complianceValue}>{complianceStats.irn}</Text><Text style={styles.complianceLabel}>e-Invoices</Text></View></View>
+                    <View style={styles.complianceCard}><Text style={styles.complianceIcon}>↗</Text><View><Text style={styles.complianceValue}>{complianceStats.permits}</Text><Text style={styles.complianceLabel}>E-way bills</Text></View></View>
+                </View>}
+            </View>
 
             {/* ── Quick Actions ────────────────────────────────────────────── */}
             <View style={styles.section}>
-                <Text style={styles.sectionTitle}>{t.actions.title}</Text>
+                <View style={styles.sectionTitleRow}>
+                    <View><Text style={styles.sectionEyebrow}>WORKFLOWS</Text><Text style={styles.sectionTitle}>{t.actions.title}</Text></View>
+                    {canBill && <TouchableOpacity style={styles.billNowButton} onPress={() => navigation.navigate('billing')}><Text style={styles.billNowText}>+ New bill</Text></TouchableOpacity>}
+                </View>
                 <View style={styles.actionGrid}>
                     {canBill && (
                         <QuickAction
@@ -412,21 +442,25 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.BACKGROUND },
+    content: { paddingBottom: 32 },
 
     // Hero
     hero: {
         backgroundColor: COLORS.PRIMARY,
-        paddingHorizontal: 20,
-        paddingTop: 28,
-        paddingBottom: 20,
-        borderBottomLeftRadius: 28,
-        borderBottomRightRadius: 28,
+        paddingHorizontal: 22,
+        paddingTop: 30,
+        paddingBottom: 22,
+        borderBottomLeftRadius: 32,
+        borderBottomRightRadius: 32,
     },
     heroTop: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 6 },
-    greeting: { fontSize: 24, fontWeight: '800', color: '#fff' },
+    heroEyebrow: { fontSize: 10, letterSpacing: 1.25, fontWeight: '800', color: 'rgba(255,255,255,0.65)', marginBottom: 7 },
+    greeting: { fontSize: 27, letterSpacing: -0.6, fontWeight: '800', color: '#fff' },
     heroDate: { fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 4 },
-    appCaption: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
-    heroRefresh: { fontSize: 10, color: 'rgba(255,255,255,0.5)', marginTop: 6 },
+    heroFooter: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+    appCaption: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.8)' },
+    heroStatus: { alignItems: 'flex-end', gap: 4 },
+    heroRefresh: { fontSize: 10, color: 'rgba(255,255,255,0.62)' },
     heroBadges: { flexDirection: 'row', gap: 8, alignItems: 'center' },
     logoutBtn: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
     logoutText: { color: '#fff', fontSize: 11, fontWeight: '800' },
@@ -437,6 +471,14 @@ const styles = StyleSheet.create({
         borderRadius: 12,
     },
     roleBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
+
+    // Daily pulse
+    metricsWrap: { marginTop: 22, paddingHorizontal: 16 },
+    sectionHeadingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 },
+    sectionEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.1, color: COLORS.TEXT_DIM, marginBottom: 4 },
+    dashboardTitle: { fontSize: 21, fontWeight: '800', letterSpacing: -0.35, color: COLORS.TEXT_HEADING },
+    refreshButton: { backgroundColor: COLORS.WHITE, borderWidth: 1, borderColor: COLORS.BORDER, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7 },
+    refreshButtonText: { fontSize: 11, fontWeight: '800', color: COLORS.TEXT_BODY },
 
     // Section header
     sectionHeader: {
@@ -452,29 +494,29 @@ const styles = StyleSheet.create({
     refreshBtnText: { fontSize: 13, color: COLORS.PRIMARY, fontWeight: '700' },
 
     // Stats Grid
-    statsRow: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, paddingTop: 8, gap: 8 },
+    statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     statCard: {
-        width: '47%',
-        backgroundColor: '#fff',
-        padding: 14,
-        borderRadius: 16,
-        elevation: 2,
+        width: '48%', backgroundColor: COLORS.WHITE, padding: 13, borderRadius: 18,
+        flexDirection: 'row', alignItems: 'center', minHeight: 94, elevation: 1,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.08,
         shadowRadius: 6,
         borderWidth: 1,
-        borderColor: '#f0f0f0',
+        borderColor: COLORS.BORDER,
     },
-    statCardSmall: { padding: 10 },
-    statIcon: { fontSize: 22, marginBottom: 6 },
-    statValue: { fontSize: 18, fontWeight: '800' },
-    statLabel: { fontSize: 11, color: COLORS.TEXT_DIM, marginTop: 3, fontWeight: '500' },
+    statCardFeatured: { width: '100%', minHeight: 100, backgroundColor: '#F6FBF7' },
+    statIconWrap: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
+    statIcon: { fontSize: 19, fontWeight: '800' },
+    statCopy: { flex: 1, minWidth: 0 },
+    statValue: { fontSize: 17, letterSpacing: -0.25, fontWeight: '800', marginTop: 3 },
+    statLabel: { fontSize: 10, letterSpacing: 0.25, color: COLORS.TEXT_DIM, fontWeight: '800', textTransform: 'uppercase' },
+    statDetail: { fontSize: 10, color: COLORS.TEXT_DIM, marginTop: 3 },
 
     // Compliance
     complianceRow: {
         flexDirection: 'row',
-        paddingHorizontal: 8,
+        paddingHorizontal: 0,
         gap: 8,
         marginTop: 8,
     },
@@ -483,31 +525,33 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        backgroundColor: '#F8F9FA',
+        backgroundColor: COLORS.WHITE,
         paddingHorizontal: 12,
         paddingVertical: 10,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#E8EAED',
+        borderColor: COLORS.BORDER,
     },
     complianceIcon: { fontSize: 16 },
     complianceValue: { fontSize: 16, fontWeight: '800', color: COLORS.TEXT_HEADING },
     complianceLabel: { fontSize: 11, color: COLORS.TEXT_DIM, fontWeight: '500' },
 
     // Sections
-    section: { paddingHorizontal: 16, marginTop: 20 },
-    sectionTitle: { fontSize: 16, fontWeight: '800', color: COLORS.TEXT_HEADING, marginBottom: 12 },
+    section: { paddingHorizontal: 16, marginTop: 28 },
+    sectionTitle: { fontSize: 18, letterSpacing: -0.25, fontWeight: '800', color: COLORS.TEXT_HEADING, marginBottom: 2 },
     sectionTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
     viewAllBtn: { fontSize: 13, color: COLORS.PRIMARY, fontWeight: '700' },
+    billNowButton: { backgroundColor: COLORS.PRIMARY, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+    billNowText: { color: COLORS.WHITE, fontSize: 12, fontWeight: '800' },
 
     // Quick Actions
     actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     quickAction: {
-        width: '30%',
+        width: '31.7%',
         backgroundColor: '#fff',
         paddingVertical: 14,
         paddingHorizontal: 8,
-        borderRadius: 16,
+        borderRadius: 18,
         alignItems: 'center',
         justifyContent: 'center',
         elevation: 1,
@@ -516,7 +560,7 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.06,
         shadowRadius: 4,
         borderWidth: 1,
-        borderColor: '#f0f0f0',
+        borderColor: COLORS.BORDER,
         position: 'relative',
     },
     quickIconWrap: {

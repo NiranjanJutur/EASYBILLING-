@@ -11,6 +11,7 @@ import {
   getPurchases, getSuppliers,
 } from '../../services/firebase/firestoreService';
 import type { Purchase, Supplier, PurchasePaymentStatus } from '../../models/Supplier';
+import { COLORS } from '../../config/theme';
 
 type Filter = 'all' | 'due' | PurchasePaymentStatus;
 
@@ -74,6 +75,7 @@ const PurchasesListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
+        <Text style={styles.headerEyebrow}>STOCK IN</Text>
         <Text style={styles.headerTitle}>Purchases</Text>
         <Text style={styles.headerSub}>
           {purchases.length} purchases · ₹{totalDue.toFixed(0)} due
@@ -159,31 +161,32 @@ const PurchasesListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
 };
 
 const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: '#f8f9fa' },
+  container:    { flex: 1, backgroundColor: COLORS.BACKGROUND },
   center:       { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header:       { backgroundColor: '#3B5BDB', paddingHorizontal: 16, paddingVertical: 14, paddingTop: 20 },
-  headerTitle:  { fontSize: 20, fontWeight: '700', color: '#fff' },
+  header:       { backgroundColor: COLORS.PRIMARY, paddingHorizontal: 20, paddingVertical: 17, paddingTop: 22, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  headerEyebrow:{ fontSize: 10, color: 'rgba(255,255,255,0.68)', fontWeight: '800', letterSpacing: 1.2, marginBottom: 4 },
+  headerTitle:  { fontSize: 24, letterSpacing: -0.4, fontWeight: '800', color: '#fff' },
   headerSub:    { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
-  toolbar:      { flexDirection: 'row', padding: 10, gap: 8, backgroundColor: '#fff', borderBottomWidth: 0.5, borderBottomColor: '#eee' },
-  searchInput:  { flex: 1, height: 36, backgroundColor: '#f2f2f2', borderRadius: 8, paddingHorizontal: 12, fontSize: 14, color: '#333' },
-  newBtn:       { backgroundColor: '#2f9e44', borderRadius: 8, paddingHorizontal: 16, justifyContent: 'center' },
-  newBtnText:   { color: '#fff', fontWeight: '600', fontSize: 14 },
-  filterRow:    { flexDirection: 'row', paddingHorizontal: 10, paddingVertical: 8, gap: 6, backgroundColor: '#fff' },
-  filterBtn:    { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 6, borderWidth: 0.5, borderColor: '#ddd' },
-  filterActive: { backgroundColor: '#3B5BDB', borderColor: '#3B5BDB' },
+  toolbar:      { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10, gap: 8 },
+  searchInput:  { flex: 1, height: 42, backgroundColor: COLORS.WHITE, borderRadius: 12, paddingHorizontal: 13, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
+  newBtn:       { backgroundColor: COLORS.PRIMARY, borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' },
+  newBtnText:   { color: '#fff', fontWeight: '800', fontSize: 14 },
+  filterRow:    { flexDirection: 'row', paddingHorizontal: 16, paddingBottom: 10, gap: 6 },
+  filterBtn:    { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: COLORS.BORDER, backgroundColor: COLORS.WHITE },
+  filterActive: { backgroundColor: COLORS.PRIMARY, borderColor: COLORS.PRIMARY },
   filterText:   { fontSize: 13, color: '#555' },
   filterTextActive: { color: '#fff', fontWeight: '500' },
-  card:         { flexDirection: 'row', backgroundColor: '#fff', marginHorizontal: 10, marginTop: 8, borderRadius: 10, padding: 14, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },
-  cardTitle:    { fontSize: 15, fontWeight: '600', color: '#333' },
+  card:         { flexDirection: 'row', backgroundColor: COLORS.WHITE, marginHorizontal: 16, marginTop: 9, borderRadius: 16, padding: 15, borderWidth: 1, borderColor: COLORS.BORDER, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 5, elevation: 1 },
+  cardTitle:    { fontSize: 15, fontWeight: '700', color: COLORS.TEXT_HEADING },
   cardSub:      { fontSize: 12, color: '#888', marginTop: 2 },
   cardItems:    { fontSize: 12, color: '#aaa', marginTop: 2 },
-  cardAmount:   { fontSize: 15, fontWeight: '700', color: '#333' },
+  cardAmount:   { fontSize: 15, fontWeight: '800', color: COLORS.TEXT_HEADING },
   statusBadge:  { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, marginTop: 4 },
   statusText:   { fontSize: 11, fontWeight: '600' },
   cardPaid:     { fontSize: 11, color: '#888', marginTop: 2 },
   emptyText:    { textAlign: 'center', color: '#999', padding: 40, fontSize: 14 },
-  supplierLink: { position: 'absolute', bottom: 80, right: 16, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3 },
-  supplierLinkText: { fontSize: 14, fontWeight: '500', color: '#3B5BDB' },
+  supplierLink: { position: 'absolute', bottom: 80, right: 16, backgroundColor: COLORS.WHITE, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1, borderColor: COLORS.BORDER, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3 },
+  supplierLinkText: { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY },
 });
 
 export default PurchasesListScreen;

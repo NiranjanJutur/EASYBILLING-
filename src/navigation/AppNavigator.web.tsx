@@ -1,11 +1,13 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { ROLES } from '../config/constants';
-import { COLORS } from '../config/theme';
+import { COLORS, COMPONENT, FONT_SIZE, FONT_WEIGHT } from '../config/theme';
 import { TRANSLATIONS, Language } from '../utils/i18n';
+import { useIsDesktop } from '../hooks/useIsDesktop';
+import DesktopSidebar from './DesktopSidebar';
 
 import HomeScreen from '../screens/home/HomeScreen';
 import InventoryScreen from '../screens/stock/InventoryScreen';
@@ -39,7 +41,7 @@ const TAB_ICONS: Record<string, string> = {
     purchases: '🛒',
 };
 
-const getTabOptions = (t: any, routeName: string) => ({
+const getTabOptions = (t: any, routeName: string, isDesktop: boolean) => ({
     tabBarActiveTintColor: COLORS.PRIMARY,
     tabBarInactiveTintColor: '#6c7a89',
     tabBarLabel: t?.tabs?.[routeName.toLowerCase()] || routeName,
@@ -50,7 +52,7 @@ const getTabOptions = (t: any, routeName: string) => ({
     ),
     headerShown: false,
     tabBarLabelStyle: { fontSize: 11, fontWeight: '600' as any },
-    tabBarStyle: {
+    tabBarStyle: isDesktop ? { display: 'none' as const } : {
         height: 62,
         paddingBottom: 8,
         paddingTop: 6,
@@ -64,10 +66,42 @@ const getTabOptions = (t: any, routeName: string) => ({
     tabBarItemStyle: { minWidth: 68, paddingHorizontal: 2 },
 });
 
-const OwnerTabs = ({ role, lang }: { role: string; lang: Language }) => {
+const NAV_ITEMS: Record<string, Array<{ name: string; icon: string; label: string }>> = {
+    OWNER: [
+        { name: 'home', icon: '⌂', label: 'Overview' },
+        { name: 'items', icon: '□', label: 'Inventory' },
+        { name: 'billing', icon: '↗', label: 'Billing' },
+        { name: 'purchases', icon: '↓', label: 'Purchases' },
+        { name: 'customers', icon: '◉', label: 'Customers' },
+        { name: 'dashboard', icon: '◫', label: 'Insights' },
+    ],
+    CASHIER: [
+        { name: 'home', icon: '⌂', label: 'Overview' },
+        { name: 'items', icon: '□', label: 'Inventory' },
+        { name: 'billing', icon: '↗', label: 'Billing' },
+        { name: 'customers', icon: '◉', label: 'Customers' },
+    ],
+    STOCK_MANAGER: [
+        { name: 'home', icon: '⌂', label: 'Overview' },
+        { name: 'items', icon: '□', label: 'Inventory' },
+        { name: 'purchases', icon: '↓', label: 'Purchases' },
+        { name: 'godown', icon: '▦', label: 'Godown' },
+        { name: 'customers', icon: '◉', label: 'Customers' },
+    ],
+    ACCOUNTANT: [
+        { name: 'dashboard', icon: '◫', label: 'Overview' },
+        { name: 'items', icon: '□', label: 'Inventory' },
+        { name: 'customers', icon: '◉', label: 'Customers' },
+        { name: 'reports', icon: '⌁', label: 'Reports' },
+    ],
+};
+
+const navItemsForRole = (role: string) => NAV_ITEMS[role] || NAV_ITEMS.CASHIER;
+
+const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name)}>
+        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="godown" component={GodownScreen} />
@@ -79,10 +113,10 @@ const OwnerTabs = ({ role, lang }: { role: string; lang: Language }) => {
     );
 };
 
-const CashierTabs = ({ role, lang }: { role: string; lang: Language }) => {
+const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name)}>
+        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="billing" component={BillingScreen} />
@@ -91,10 +125,10 @@ const CashierTabs = ({ role, lang }: { role: string; lang: Language }) => {
     );
 };
 
-const StockTabs = ({ role, lang }: { role: string; lang: Language }) => {
+const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name)}>
+        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
@@ -104,10 +138,10 @@ const StockTabs = ({ role, lang }: { role: string; lang: Language }) => {
     );
 };
 
-const AccountantTabs = ({ role, lang }: { role: string; lang: Language }) => {
+const AccountantTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name)}>
+        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="dashboard" component={AccountantDashboard} />
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="customers" component={CustomersScreen} />
@@ -117,19 +151,31 @@ const AccountantTabs = ({ role, lang }: { role: string; lang: Language }) => {
 };
 
 const TabNavigator = ({ role, lang }: { role: string; lang: Language }) => {
+    const isDesktop = useIsDesktop();
+    const tabContent = (() => {
     switch (role) {
-        case ROLES.OWNER: return <OwnerTabs role={role} lang={lang} />;
-        case ROLES.CASHIER: return <CashierTabs role={role} lang={lang} />;
-        case ROLES.STOCK_MANAGER: return <StockTabs role={role} lang={lang} />;
-        case ROLES.ACCOUNTANT: return <AccountantTabs role={role} lang={lang} />;
-        default: return <CashierTabs role={role} lang={lang} />;
+        case ROLES.OWNER: return <OwnerTabs role={role} lang={lang} isDesktop={isDesktop} />;
+        case ROLES.CASHIER: return <CashierTabs role={role} lang={lang} isDesktop={isDesktop} />;
+        case ROLES.STOCK_MANAGER: return <StockTabs role={role} lang={lang} isDesktop={isDesktop} />;
+        case ROLES.ACCOUNTANT: return <AccountantTabs role={role} lang={lang} isDesktop={isDesktop} />;
+        default: return <CashierTabs role={role} lang={lang} isDesktop={isDesktop} />;
     }
+    })();
+
+    if (!isDesktop) return tabContent;
+
+    return (
+        <View style={styles.desktopShell}>
+            <DesktopSidebar items={navItemsForRole(role)} />
+            <View style={styles.desktopContent}>{tabContent}</View>
+        </View>
+    );
 };
 
 const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; onLogout: () => void }) => {
     return (
         <NavigationContainer>
-            <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' as any }}>
                 <Stack.Screen name="MainTabs">
                     {() => <TabNavigator role={role} lang={lang} />}
                 </Stack.Screen>
@@ -146,3 +192,8 @@ const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; 
 };
 
 export default AppNavigator;
+
+const styles = StyleSheet.create({
+    desktopShell: { flex: 1, flexDirection: 'row', backgroundColor: COLORS.BACKGROUND },
+    desktopContent: { flex: 1, overflow: 'hidden' },
+});

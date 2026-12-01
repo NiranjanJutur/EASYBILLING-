@@ -210,7 +210,7 @@ const TabNavigator = ({ role, lang }: { role: string; lang: Language }) => {
 
 const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; onLogout?: () => void }) => (
   <NavigationContainer>
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' as any }}>
       <Stack.Screen name="MainTabs">
         {() => <TabNavigator role={role} lang={lang} />}
       </Stack.Screen>

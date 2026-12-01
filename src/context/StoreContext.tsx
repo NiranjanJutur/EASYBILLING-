@@ -43,18 +43,6 @@ export const STORES: StoreConfig[] = [
     color: '#2E7D32',
     upiId: 'demostore@upi',
   },
-  {
-    id: 'sample',
-    name: 'Sample Store',
-    nameKn: 'ಮಾದರಿ ಅಂಗಡಿ',
-    icon: '🏬',
-    gstin: '27ABCDE1234F1Z5',
-    phone: '+91 90000 00001',
-    email: 'sample@example.com',
-    address: '45 Central Road, Mumbai, Maharashtra 400001, India',
-    pincode: '400001',
-    color: '#C62828',
-  },
 ];
 
 // ── Context ──────────────────────────────────────────────────────────────────

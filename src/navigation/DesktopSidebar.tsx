@@ -105,33 +105,34 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ items, onLogout }) => {
 
 const styles = StyleSheet.create({
   sidebar: {
-    width: 220,
-    backgroundColor: COLORS.WHITE,
+    width: 248,
+    backgroundColor: '#FBFCFA',
     borderRightWidth: 1,
     borderRightColor: COLORS.BORDER,
     flexDirection: 'column',
-    ...SHADOW.MEDIUM,
-    // Clip the shadow to right side only
+    ...SHADOW.LIGHT,
     shadowOffset: { width: 2, height: 0 },
   },
   storeHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: SPACING.LG,
-    gap: SPACING.SM,
+    paddingHorizontal: SPACING.LG,
+    paddingTop: SPACING.XL,
+    paddingBottom: SPACING.LG,
+    gap: SPACING.MD,
   },
   logoCircle: {
     width: 40,
     height: 40,
-    borderRadius: RADIUS.FULL,
-    backgroundColor: COLORS.PRIMARY,
+    borderRadius: RADIUS.MD,
+    backgroundColor: COLORS.TEXT_HEADING,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   logoText: {
     color: COLORS.WHITE,
-    fontSize: FONT_SIZE.LG,
+    fontSize: FONT_SIZE.MD,
     fontWeight: FONT_WEIGHT.BLACK,
   },
   storeInfo: {
@@ -139,8 +140,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   storeName: {
-    fontSize: FONT_SIZE.SM,
-    fontWeight: FONT_WEIGHT.BOLD,
+    fontSize: FONT_SIZE.MD,
+    fontWeight: FONT_WEIGHT.EXTRABOLD,
     color: COLORS.TEXT_HEADING,
   },
   storeRole: {
@@ -151,27 +152,27 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: COLORS.BORDER,
-    marginHorizontal: SPACING.MD,
+    marginHorizontal: SPACING.LG,
   },
   navList: {
     flex: 1,
-    paddingVertical: SPACING.SM,
+    paddingVertical: SPACING.MD,
   },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.LG,
-    paddingVertical: SPACING.MD,
-    marginHorizontal: SPACING.SM,
-    borderRadius: RADIUS.MD,
+    paddingHorizontal: SPACING.MD,
+    paddingVertical: 11,
+    marginHorizontal: SPACING.MD,
+    borderRadius: RADIUS.LG,
     gap: SPACING.MD,
     position: 'relative',
   },
   navItemActive: {
-    backgroundColor: COLORS.PRIMARY_BG,
+    backgroundColor: '#EAF4ED',
   },
   navIcon: {
-    fontSize: 18,
+    fontSize: 17,
   },
   navIconActive: {
     // emoji colors are native — just rely on the background highlight
@@ -179,7 +180,7 @@ const styles = StyleSheet.create({
   navLabel: {
     flex: 1,
     fontSize: FONT_SIZE.SM,
-    fontWeight: FONT_WEIGHT.MEDIUM,
+    fontWeight: FONT_WEIGHT.SEMIBOLD,
     color: COLORS.TEXT_BODY,
   },
   navLabelActive: {
@@ -188,19 +189,18 @@ const styles = StyleSheet.create({
   },
   activeIndicator: {
     position: 'absolute',
-    left: 0,
-    top: 6,
-    bottom: 6,
-    width: 3,
+    right: 12,
+    width: 6,
+    height: 6,
     borderRadius: RADIUS.FULL,
-    backgroundColor: COLORS.PRIMARY,
+    backgroundColor: COLORS.PRIMARY_LIGHT,
   },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.MD,
     padding: SPACING.LG,
-    marginBottom: SPACING.SM,
+    marginBottom: SPACING.MD,
   },
   logoutIcon: {
     fontSize: 18,

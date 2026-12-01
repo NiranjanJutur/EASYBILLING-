@@ -8,13 +8,8 @@ import {
   SafeAreaView,
   Vibration,
 } from 'react-native';
-import {
-  Camera,
-  useCameraDevice,
-  useCameraPermission,
-  useCodeScanner,
-  CodeType,
-} from 'react-native-vision-camera';
+import { CodeScanner } from 'react-native-vision-camera-barcode-scanner';
+import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 import { COLORS, RADIUS, SPACING } from '../config/theme';
 
 export interface BarcodeScannerModalProps {
@@ -34,7 +29,6 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 }) => {
   const device = useCameraDevice('back');
   const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
-  const [torch, setTorch] = useState(false);
   const [scannedBadge, setScannedBadge] = useState<string | null>(null);
   const lastScanned = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
@@ -46,29 +40,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   useEffect(() => {
     if (!visible) {
-      setTorch(false);
       setScannedBadge(null);
       lastScanned.current = { code: '', at: 0 };
     }
   }, [visible]);
 
-  const codeTypes: CodeType[] = [
-    'ean-13',
-    'ean-8',
-    'upc-a',
-    'upc-e',
-    'code-128',
-    'code-39',
-    'code-93',
-    'qr',
-    'itf',
-  ];
-
-  const codeScanner = useCodeScanner({
-    codeTypes,
-    onCodeScanned: codes => {
-      const code = codes[0];
-      const value = code?.value?.trim();
+  const handleBarcodeScanned = (codes: Array<{ rawValue?: string }>) => {
+      const value = codes[0]?.rawValue?.trim();
       if (!value) return;
 
       const now = Date.now();
@@ -94,8 +72,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       if (!continuous) {
         onClose();
       }
-    },
-  });
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -109,15 +86,6 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </Text>
           </View>
           <View style={styles.headerActions}>
-            {device?.hasTorch && (
-              <TouchableOpacity
-                onPress={() => setTorch(t => !t)}
-                style={[styles.headerBtn, torch && styles.headerBtnActive]}
-                accessibilityLabel="Toggle Torch"
-              >
-                <Text style={styles.headerBtnText}>{torch ? '🔦 On' : '🔦 Off'}</Text>
-              </TouchableOpacity>
-            )}
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close Scanner">
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
@@ -151,13 +119,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </View>
           ) : (
             <>
-              <Camera
+              <CodeScanner
                 style={StyleSheet.absoluteFill}
-                device={device}
                 isActive={visible}
-                codeScanner={codeScanner}
-                torch={torch ? 'on' : 'off'}
-                enableZoomGesture
+                barcodeFormats={['all-formats']}
+                onBarcodeScanned={handleBarcodeScanned}
+                onError={() => undefined}
               />
 
               {/* Viewfinder Overlay with Flutter-style Reticle */}

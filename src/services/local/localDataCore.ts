@@ -128,10 +128,10 @@ const initialTable = async <T>(storeId: string, name: string, seed: T[]): Promis
 
 const seedForStore = async (storeId: string): Promise<void> => {
     if (await kvStore.get<boolean>(key(KEYS.SEEDED, storeId))) return;
-    await initialTable(storeId, KEYS.PRODUCTS, SEED_PRODUCTS);
-    await initialTable(storeId, KEYS.CUSTOMERS, SEED_CUSTOMERS);
-    await initialTable(storeId, KEYS.TRANSACTIONS, SEED_TRANSACTIONS);
-    await initialTable(storeId, KEYS.SUPPLIERS, SEED_SUPPLIERS);
+    await initialTable<Product>(storeId, KEYS.PRODUCTS, []);
+    await initialTable<Customer>(storeId, KEYS.CUSTOMERS, []);
+    await initialTable<Transaction>(storeId, KEYS.TRANSACTIONS, []);
+    await initialTable<Supplier>(storeId, KEYS.SUPPLIERS, []);
     await initialTable<Purchase>(storeId, KEYS.PURCHASES, []);
     await initialTable<SupplierPayment>(storeId, KEYS.SUPPLIER_PAYMENTS, []);
     await kvStore.set(key(KEYS.SEEDED, storeId), true);

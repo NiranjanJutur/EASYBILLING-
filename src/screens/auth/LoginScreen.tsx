@@ -131,9 +131,11 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
                         ))}
                     </View>
 
-                    <Text style={styles.sectionLabel}>{L.store}</Text>
-                    <View style={styles.storeRow}>
-                        {stores.map(store => {
+                    {stores.length > 1 && (
+                        <>
+                            <Text style={styles.sectionLabel}>{L.store}</Text>
+                            <View style={styles.storeRow}>
+                                {stores.map(store => {
                             const isActive = activeStore.id === store.id;
                             return (
                                 <TouchableOpacity
@@ -153,8 +155,10 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
                                     )}
                                 </TouchableOpacity>
                             );
-                        })}
-                    </View>
+                                })}
+                            </View>
+                        </>
+                    )}
 
                     <View style={styles.pinCard}>
                         <Text style={styles.pinTitle}>{L.pin}</Text>

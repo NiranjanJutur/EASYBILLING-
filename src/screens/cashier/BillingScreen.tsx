@@ -34,10 +34,11 @@ import UpiQrModal from '../../components/UpiQrModal';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
 import { computeTax } from '../../services/billing/taxCalc';
 import {
-  buildTextMessage, downloadPDF, printBill,
+  downloadPDF, printBill,
   shareViaWhatsApp, shareViaNativeShare,
 } from '../../services/billing/billShareService';
 import type { InvoiceData } from '../../services/billing/invoiceTemplate';
+import { COLORS } from '../../config/theme';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -86,7 +87,7 @@ function useWindowWidth() {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export const BillingScreen: React.FC<{ route?: { params?: RouteParams }; navigation?: any }> = ({ route, navigation }) => {
+export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ route }) => {
   const { staff } = useSession();
   const { activeStore } = useStore();
   const windowWidth = useWindowWidth();
@@ -726,7 +727,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams }; navigat
   if (loadingProducts) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#3B5BDB" />
+        <ActivityIndicator size="large" color={COLORS.PRIMARY} />
         <Text style={styles.loadingText}>Loading products…</Text>
       </View>
     );
@@ -736,8 +737,9 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams }; navigat
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: activeStore.color || COLORS.PRIMARY }]}>
         <View style={{ flex: 1 }}>
+          <Text style={styles.headerEyebrow}>POINT OF SALE</Text>
           <Text style={styles.headerTitle}>New Bill</Text>
           <Text style={styles.headerSub}>
             {staff?.name ?? 'Staff'} · {cart.reduce((s, i) => s + i.qty, 0)} items · ₹{totals.grandTotal.toFixed(2)}
@@ -765,7 +767,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams }; navigat
       )}
 
       {/* ── Customer picker modal ─────────────────────────────────────────── */}
-      <Modal visible={showCustomerPicker} animationType="slide" transparent>
+      <Modal visible={showCustomerPicker} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -839,7 +841,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams }; navigat
       </Modal>
 
       {/* ── Receipt modal — branded GST invoice ───────────────────────────── */}
-      <Modal visible={showReceipt} animationType="slide" transparent>
+      <Modal visible={showReceipt} animationType="fade" transparent>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContent, { maxWidth: 500 }]}>
 
@@ -1076,16 +1078,17 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams }; navigat
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  container:            { flex: 1, backgroundColor: '#f8f9fa' },
+  container:            { flex: 1, backgroundColor: COLORS.BACKGROUND },
   center:               { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText:          { marginTop: 12, color: '#666' },
   emptyText:            { textAlign: 'center', color: '#999', padding: 20, fontSize: 14 },
 
   // Header
-  header:               { backgroundColor: '#3B5BDB', paddingHorizontal: 16, paddingVertical: 14, paddingTop: 20, flexDirection: 'row', alignItems: 'center' },
-  headerTitle:          { fontSize: 20, fontWeight: '700', color: '#fff' },
+  header:               { paddingHorizontal: 20, paddingVertical: 16, paddingTop: 22, flexDirection: 'row', alignItems: 'center', borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  headerEyebrow:        { color: 'rgba(255,255,255,0.68)', fontSize: 10, fontWeight: '800', letterSpacing: 1.2, marginBottom: 4 },
+  headerTitle:          { fontSize: 24, fontWeight: '800', letterSpacing: -0.4, color: '#fff' },
   headerSub:            { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
-  headerTotal:          { backgroundColor: 'rgba(255,255,255,0.15)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, alignItems: 'center' as const },
+  headerTotal:          { backgroundColor: 'rgba(255,255,255,0.16)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, alignItems: 'center' as const, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   headerTotalLabel:     { fontSize: 10, color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase' as const, letterSpacing: 0.5 },
   headerTotalValue:     { fontSize: 18, fontWeight: '700', color: '#fff' },
 
@@ -1094,50 +1097,50 @@ const styles = StyleSheet.create({
 
   // Products panel
   productsPanel:        { },
-  productsPanelWide:    { flex: 3, borderRightWidth: 1, borderRightColor: '#e0e0e0' },
+  productsPanelWide:    { flex: 3, borderRightWidth: 1, borderRightColor: COLORS.BORDER },
 
   // Search & Barcode
-  searchBar:            { backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#e0e0e0', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchInput:          { flex: 1, height: 38, backgroundColor: '#f2f2f2', borderRadius: 8, paddingHorizontal: 12, fontSize: 14, color: '#333' },
-  searchScanBtn:        { width: 38, height: 38, backgroundColor: '#f0fdf4', borderRadius: 8, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#bbf7d0' },
+  searchBar:            { backgroundColor: COLORS.WHITE, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.DIVIDER, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchInput:          { flex: 1, height: 42, backgroundColor: COLORS.SURFACE, borderRadius: 12, paddingHorizontal: 13, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
+  searchScanBtn:        { width: 42, height: 42, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#BFE3CC' },
   searchScanIcon:       { fontSize: 18 },
-  scanToastBar:         { backgroundColor: '#10B981', paddingVertical: 6, paddingHorizontal: 12, alignItems: 'center' },
+  scanToastBar:         { backgroundColor: COLORS.PRIMARY, paddingVertical: 7, paddingHorizontal: 12, alignItems: 'center' },
   scanToastText:        { color: '#fff', fontWeight: '700', fontSize: 13 },
 
   // Products
-  productGrid:          { padding: 8 },
+  productGrid:          { padding: 12 },
   productWrap:          { flexDirection: 'row', flexWrap: 'wrap' },
-  productSlot:          { width: '50%', padding: 4 },
+  productSlot:          { width: '50%', padding: 5 },
   productSlotWide:      { width: '33.33%' },
-  productCard:          { backgroundColor: '#3B5BDB', borderRadius: 10, padding: 12, minHeight: 80, position: 'relative' as const },
-  productCardInCart:     { backgroundColor: '#2f9e44' },
-  productName:          { fontSize: 13, fontWeight: '600', color: '#fff' },
+  productCard:          { backgroundColor: COLORS.WHITE, borderRadius: 16, padding: 13, minHeight: 94, position: 'relative' as const, borderWidth: 1, borderColor: COLORS.BORDER },
+  productCardInCart:    { backgroundColor: '#F1FAF4', borderColor: COLORS.PRIMARY },
+  productName:          { fontSize: 13, fontWeight: '700', color: COLORS.TEXT_HEADING },
   productInfo:          { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  productPrice:         { fontSize: 14, color: '#fff', fontWeight: '700' },
-  productGst:           { fontSize: 10, color: 'rgba(255,255,255,0.65)', backgroundColor: 'rgba(255,255,255,0.15)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
-  productStock:         { fontSize: 10, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
-  inCartBadge:          { position: 'absolute' as const, top: 6, right: 6, backgroundColor: '#fff', borderRadius: 10, width: 22, height: 22, alignItems: 'center' as const, justifyContent: 'center' as const },
-  inCartText:           { fontSize: 11, fontWeight: '700', color: '#2f9e44' },
+  productPrice:         { fontSize: 15, color: COLORS.PRIMARY, fontWeight: '800' },
+  productGst:           { fontSize: 10, color: COLORS.TEXT_DIM, backgroundColor: COLORS.SURFACE, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
+  productStock:         { fontSize: 10, color: COLORS.TEXT_DIM, marginTop: 5 },
+  inCartBadge:          { position: 'absolute' as const, top: 8, right: 8, backgroundColor: COLORS.PRIMARY, borderRadius: 10, width: 22, height: 22, alignItems: 'center' as const, justifyContent: 'center' as const },
+  inCartText:           { fontSize: 11, fontWeight: '700', color: '#fff' },
 
   // Cart panel
-  cartPanel:            { backgroundColor: '#fff', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20, borderTopWidth: 0.5, borderTopColor: '#e0e0e0' },
+  cartPanel:            { backgroundColor: COLORS.WHITE, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 20, borderTopWidth: 1, borderTopColor: COLORS.BORDER },
   cartPanelWide:        { flex: 2, borderTopWidth: 0 },
 
   // Cart header
-  cartHeader:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#eee' },
+  cartHeader:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.DIVIDER },
   cartHeaderLeft:       { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cartTitle:            { fontSize: 16, fontWeight: '700', color: '#333' },
-  cartCountBadge:       { backgroundColor: '#3B5BDB', borderRadius: 10, minWidth: 22, height: 22, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 6 },
+  cartTitle:            { fontSize: 17, fontWeight: '800', color: COLORS.TEXT_HEADING },
+  cartCountBadge:       { backgroundColor: COLORS.PRIMARY, borderRadius: 10, minWidth: 22, height: 22, alignItems: 'center' as const, justifyContent: 'center' as const, paddingHorizontal: 6 },
   cartCountText:        { fontSize: 12, fontWeight: '700', color: '#fff' },
   clearText:            { fontSize: 13, color: '#e03131', fontWeight: '500' },
 
   billDetails:          { paddingTop: 8, paddingBottom: 4, borderBottomWidth: 0.5, borderBottomColor: '#eee' },
   billDetailRow:        { flexDirection: 'row', gap: 8, marginBottom: 2 },
-  billNumberBox:        { flex: 1, backgroundColor: '#f0f4ff', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
-  detailPicker:         { flex: 1, backgroundColor: '#f2f2f2', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  billNumberBox:        { flex: 1, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  detailPicker:         { flex: 1, backgroundColor: COLORS.SURFACE, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: COLORS.BORDER },
   billDetailLabel:      { fontSize: 10, color: '#777', fontWeight: '600', textTransform: 'uppercase' as const, letterSpacing: 0.4 },
-  billNumber:           { fontSize: 12, color: '#3B5BDB', fontWeight: '700', marginTop: 2 },
-  detailPickerValue:    { fontSize: 13, color: '#333', fontWeight: '600', marginTop: 2 },
+  billNumber:           { fontSize: 12, color: COLORS.PRIMARY, fontWeight: '700', marginTop: 2 },
+  detailPickerValue:    { fontSize: 13, color: COLORS.TEXT_HEADING, fontWeight: '600', marginTop: 2 },
 
   // Empty cart
   emptyCart:            { alignItems: 'center' as const, paddingVertical: 40 },
@@ -1149,7 +1152,7 @@ const styles = StyleSheet.create({
   cartRow:              { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#f0f0f0' },
   cartName:             { fontSize: 14, fontWeight: '500', color: '#333' },
   cartSub:              { fontSize: 12, color: '#888', marginTop: 2 },
-  cartTotal:            { fontSize: 14, fontWeight: '600', color: '#3B5BDB', minWidth: 64, textAlign: 'right' as const },
+  cartTotal:            { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY, minWidth: 64, textAlign: 'right' as const },
   qtyControl:           { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12 },
   qtyBtn:               { width: 28, height: 28, borderRadius: 14, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#f8f9fa' },
   qtyBtnText:           { fontSize: 18, color: '#333', lineHeight: 22 },
@@ -1163,7 +1166,7 @@ const styles = StyleSheet.create({
   removeCustomer:       { fontSize: 18, color: '#e03131', paddingHorizontal: 8 },
   chipRow:              { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip:                 { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 0.5, borderColor: '#ddd', backgroundColor: '#f8f9fa' },
-  chipActive:           { backgroundColor: '#3B5BDB', borderColor: '#3B5BDB' },
+  chipActive:           { backgroundColor: COLORS.PRIMARY, borderColor: COLORS.PRIMARY },
   chipText:             { fontSize: 12, color: '#555' },
   chipTextActive:       { color: '#fff', fontWeight: '500' },
   discountInput:        { width: 80, height: 32, backgroundColor: '#f2f2f2', borderRadius: 6, paddingHorizontal: 10, fontSize: 14, color: '#333' },
@@ -1177,12 +1180,12 @@ const styles = StyleSheet.create({
   totalValue:           { fontSize: 13, color: '#333', fontWeight: '500' },
   grandRow:             { borderTopWidth: 1, borderTopColor: '#c0c8e0', marginTop: 6, paddingTop: 8 },
   grandLabel:           { fontSize: 17, fontWeight: '700', color: '#333' },
-  grandValue:           { fontSize: 17, fontWeight: '700', color: '#3B5BDB' },
+  grandValue:           { fontSize: 17, fontWeight: '800', color: COLORS.PRIMARY },
 
   // Payment
   paymentRow:           { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   paymentBtn:           { flex: 1, minWidth: 60, paddingVertical: 8, borderRadius: 8, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const },
-  paymentBtnActive:     { backgroundColor: '#3B5BDB', borderColor: '#3B5BDB' },
+  paymentBtnActive:     { backgroundColor: COLORS.PRIMARY, borderColor: COLORS.PRIMARY },
   paymentIcon:          { fontSize: 16, marginBottom: 2 },
   paymentBtnText:       { fontSize: 12, color: '#555' },
   paymentBtnTextActive: { color: '#fff', fontWeight: '500' },
@@ -1201,8 +1204,8 @@ const styles = StyleSheet.create({
   udhaarText:           { fontSize: 13, color: '#e67700' },
 
   // Checkout
-  checkoutBtn:          { marginTop: 14, backgroundColor: '#2f9e44', borderRadius: 10, paddingVertical: 14, alignItems: 'center' as const },
-  checkoutText:         { color: '#fff', fontSize: 16, fontWeight: '600' },
+  checkoutBtn:          { marginTop: 16, backgroundColor: COLORS.PRIMARY, borderRadius: 14, paddingVertical: 15, alignItems: 'center' as const, shadowColor: '#1E6B3C', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.22, shadowRadius: 8, elevation: 5 },
+  checkoutText:         { color: '#fff', fontSize: 15, fontWeight: '800' },
   disabled:             { opacity: 0.6 },
 
   // Modals
