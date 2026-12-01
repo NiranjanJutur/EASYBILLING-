@@ -1,0 +1,1 @@
+EasyBilling puts GST-ready billing, barcode scanning, stock, purchases, and udhaar in one offline-first retail POS—built for the shop floor.

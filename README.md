@@ -1,138 +1,144 @@
-🏪 EasyBilling (ShopLedger)
+# EasyBilling
 
-An open-source, 100% offline-first retail operating system & smart POS built for India's 12M+ Kirana and small retail stores.
+> An offline-first retail POS for Indian shops—fast billing, GST-ready invoices, stock, purchases, suppliers, and udhaar in one place.
 
-License: MIT React Native Vite TypeScript Live Demo
+[![License: MIT](https://img.shields.io/badge/license-MIT-1E6B3C.svg)](LICENSE)
+[![React Native](https://img.shields.io/badge/React%20Native-0.84-20232A.svg)](https://reactnative.dev/)
+[![Web demo](https://img.shields.io/badge/web-demo-1E6B3C.svg)](https://easybilling-green.vercel.app/)
 
-🌐 Live Web Demo
+## Watch the launch video
 
-Try the live Web POS right in your browser (no installation required):
-👉 https://easybilling-green.vercel.app/
+[![Watch the EasyBilling launch video](docs/media/easybilling-launch.jpg)](docs/media/easybilling-launch.mp4)
 
-🌟 Highlights
-Fast billing: Create GST-ready invoices for in-store, takeaway, delivery, and wholesale orders.
-Flexible payments: Record cash, UPI, card, credit (udhaar), or split payments. Dynamic UPI QR codes generated for exact bill totals.
-Invoices you can use: Share clean text receipts, send via WhatsApp or device share sheets, and generate printable PDF invoices.
-GST support: Store customer GSTIN details, item tax rates, invoice tax summaries, and compliance-ready bill information. Supports both Regular (Tax Invoice) and Composition Scheme (Bill of Supply).
-Inventory control: Manage products, stock, suppliers, purchases, restocking, and low-stock alerts.
-Customer ledger (Udhaar): Keep customer profiles, credit balances, repayments, transaction history, and GSTIN details with WhatsApp payment reminders.
-100% Offline-First: Local storage is the default (AsyncStorage / kvStore), so everyday billing continues seamlessly without an internet connection.
-Strict 4-Digit PIN Security: No passwords required. Role-based views for Owner, Cashier, Stock Manager, and Accountant.
-Multi-Language by Default: Full native UI support for 5 Indian languages: English, Kannada (ಕನ್ನಡ), Hindi (हिन्दी), Telugu (తెలుగు), and Marathi (मराठी).
-Continuous Barcode Scanning: Powered by ZXing and Android Vision Camera with rear camera lens-locking to prevent camera-flipping glitches.
-First-Launch Wizard: 6-step onboarding wizard gets any shop ready in 2 minutes.
-📋 Comprehensive Feature List
-Area	Included Capabilities
-Billing	Cart management, item quantities, discounts, multi-slab taxes, bill numbers, order types, and completed-bill history
-Payments	Cash, UPI, card, credit (udhaar), split settlement, and bill-total UPI QR codes
-Invoices	GST tax invoice, Bill of Supply (Composition), text receipt, WhatsApp/device sharing, PDF export, and thermal printing workflow (58mm/80mm)
-Products & Stock	Product catalogue, barcode lookup, stock adjustments, suppliers, purchases, and restocking
-Customers & Credit	Customer profiles, phone numbers, GSTIN input, credit limits, outstanding balances, repayments, and transaction history
-GST & Compliance	36 Indian state codes, item GST rates, HSN-ready product data, tax totals, customer GSTINs, and compliance records
-Reports	Owner dashboard, daily sales summaries, bill history, low-stock visibility, and accountant reports
-Input Tools	Continuous rear-camera barcode scanning, camera capture, handwritten-slip processing, voice input, and manual catalogue search
-AI Assistance	Optional product/slip recognition and stock insights when configured
-Privacy & Local Mode	Local-first storage with an empty, ready-for-your-business catalogue and optional cloud synchronization via Supabase
-📱 Screens & Views
-First-Launch Onboarding: 6-step shop setup (Language, Shop Details, State GST, 4-digit PIN, UPI VPA)
-Store Authentication: 4-digit PIN numeric keypad and language switcher; store choice appears only when multiple stores are configured
-Home & Quick Actions: Today's sales metrics, quick scan, slip processing, new bill
-Billing POS: Product catalogue grid, live stock indicators, active cart, and multi-mode payment checkout
-Inventory Management: Products, stock alerts, suppliers, purchase entries, and godown stock
-Customer Ledger (Udhaar): Customer profiles, credit limits, outstanding balances, and 1-click WhatsApp reminders
-Owner Dashboard: Business compliance overview, daily sales summary, and revenue tracking
-Accountant Dashboard: Tax slab breakdowns, CGST/SGST/IGST reports, and financial summaries
-Store Settings: Shop information, staff PINs, and feature toggles
-💼 Business Workflows
-1. Daily POS Billing
+**[Watch the 22-second EasyBilling launch video](docs/media/easybilling-launch.mp4)** · A guided look at secure shop access, fast POS billing, and purchase tracking.
 
-Search, scan barcode, or speak an item; select the customer and order type; collect payment (Cash, UPI, Card, Udhaar, or Split); then share via WhatsApp or print the GST invoice. Completing a bill automatically updates local sales history and stock records.
+## Why EasyBilling
 
-2. Customer Credit (Udhaar Khata)
+Retail counters cannot pause for a weak network. EasyBilling keeps the daily shop workflow together on-device, with optional Supabase synchronization when a business needs multi-counter or multi-device access.
 
-Set credit limits per customer, issue credit sales safely, and record repayments later. View outstanding balances and transaction history at the counter, with 1-click WhatsApp payment reminders with dynamic UPI QR codes.
+| At the counter | Behind the counter |
+| --- | --- |
+| Product search and barcode scanning | Products, suppliers, purchases, and stock-in |
+| Cash, UPI, card, udhaar, and split payment | Low-stock visibility and purchase payment status |
+| GST-aware bills, PDF invoices, and sharing | Customer credit ledger and repayment history |
 
-3. Handwritten Customer Slips
+## Key features
 
-Capture handwritten customer slips with device camera, review extracted items, correct quantities or prices, and send confirmed items straight to the billing cart.
+- **Fast POS billing** — product catalogue, quantities, discounts, GST totals, order types, and bill history.
+- **Flexible payments** — cash, UPI, card, udhaar, and split settlement.
+- **GST-ready invoices** — regular Tax Invoice and Composition Scheme Bill of Supply, PDF export, and sharing.
+- **Inventory and purchasing** — products, stock alerts, suppliers, purchase entries, and stock updates.
+- **Udhaar ledger** — customer credit limits, balances, repayments, transaction history, and payment reminders.
+- **Offline-first by default** — local data continues to work without a cloud account or network.
+- **Secure staff access** — four-digit PIN roles for Owner, Cashier, Stock Manager, and Accountant.
+- **Built for India** — five-language UI support: English, Kannada, Hindi, Telugu, and Marathi.
 
-4. Stock and Supplier Purchases
+## Product flow
 
-Maintain a product catalogue with purchase prices, selling prices, supplier details, GST rates, and reorder thresholds. Log supplier invoices and track supplier payables.
+1. Set up the shop on first launch: language, shop details, GST state, owner PIN, and UPI ID.
+2. Sign in with a four-digit PIN. The store selector is shown only when more than one store is configured.
+3. Add products by search or barcode scan, choose payment, and complete a GST-ready bill.
+4. Record purchases and suppliers to keep inventory current; manage customer credit in the udhaar ledger.
 
-🚀 Running Locally
-Prerequisites
-Node.js 18+ (tested up to Node 24)
-npm 9+
-1. Clone & Install
-bash
+## Quick start
+
+### Prerequisites
+
+- Node.js 22 or newer
+- npm 9 or newer
+- Android Studio and an Android device/emulator for the native app
+
+### Install
+
+```bash
 git clone https://github.com/NiranjanJutur/EASYBILLING-.git
 cd EASYBILLING-
 npm install --legacy-peer-deps
-2. Configure Environment
-bash
+```
+
+Create your local configuration:
+
+```bash
 # Windows
 copy .env.example .env
 
 # macOS / Linux
 cp .env.example .env
-Note: The template default is DATA_MODE=LOCAL. No cloud account, API key, or database setup is required for local billing. New local installations start with empty products, customers, suppliers, purchases, and sales—add your own records during setup.
+```
 
-3. Start the Application
+The default configuration is `DATA_MODE=LOCAL`. New installations begin with empty products, customers, suppliers, purchases, and sales so the app is ready for the business’s own data.
 
-Web POS (Vite):
+### Run on the web
 
-bash
+```bash
 npm run web:dev
+```
 
-Open http://localhost:5173 in your browser.
+Open `http://localhost:5173`.
 
-Android App (React Native):
+### Run on Android
 
-bash
+```bash
 npm run android
-☁️ Optional Cloud Sync
+```
 
-EasyBilling is local-first. Optional Supabase synchronization is available for multi-counter or multi-device setups:
+## Local data and Supabase
 
-Set DATA_MODE=SUPABASE (and VITE_DATA_MODE=SUPABASE for web) in .env.
-Add your public Supabase URL and anonymous key, plus the VITE_ equivalents for web.
-Database migrations and Edge Functions are located under supabase/.
-See SUPABASE_SETUP.md for the required migration order. Do not add credentials to Git.
-🎬 Marketing & Promo Video (Remotion)
+EasyBilling is usable without Supabase. Local mode stores app data on the device.
 
-This repository includes an automated video generator built with Remotion:
+For multi-device synchronization:
 
-bash
-cd promo-video
-npm install
-npm start       # Interactive browser player (Remotion Studio)
-npm run build   # Render 1080p Full HD MP4 video with upbeat music
+1. Set `DATA_MODE=SUPABASE` in `.env`.
+2. Set `VITE_DATA_MODE=SUPABASE` too when using the web app.
+3. Add `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and their `VITE_` equivalents.
+4. Run the migrations in `supabase/migrations/` in order.
 
-See MARKETING_AND_REDDIT_GUIDE.md for ready-to-use launch templates and social media copy.
+Review the SQL files in [`supabase/migrations/`](supabase/migrations/) for the complete schema and setup sequence. Do not commit `.env` or credentials.
 
-📁 Project Structure
-text
+## Default local PINs
+
+| Role | PIN | Access |
+| --- | --- | --- |
+| Owner | `1990` | Full administrative access |
+| Cashier | `2001` | Billing and checkout |
+| Stock Manager | `1985` | Products, stock, and purchases |
+| Accountant | `1995` | Reports and compliance views |
+
+Complete the first-launch registration flow and replace the defaults before using the app in a real shop.
+
+## Project structure
+
+```text
 src/
-├── components/          # Reusable UI components (Barcode scanner modal, POS reticle)
-├── config/              # Constants, themes, Indian state GST codes, environment
-├── context/             # StoreContext, SessionContext
-├── models/              # TypeScript interfaces (Product, Customer, Transaction, Registration)
-├── navigation/          # React Navigation stacks (Owner, Cashier, Stock Manager, Accountant)
-├── screens/             # Screen components (Auth, Billing, Inventory, Customers, Dashboard)
-├── services/            # Billing taxCalc, invoiceTemplate, local kvStore, offline sync
-└── utils/               # i18n translations (5 languages), currency formatters, ID generators
-android/                 # Android native project files
-promo-video/             # Remotion programmatic marketing video studio
-__tests__/               # Jest test suites (tax calculation, registration security)
-🤝 Contributing
+  components/     reusable POS, scanner, and form components
+  config/         theme, environment, and constants
+  context/        store and session state
+  navigation/     role-aware application navigation
+  screens/        billing, inventory, purchases, customers, and reports
+  services/       local storage, Supabase sync, invoices, and GST helpers
+android/          native Android project
+promo-video/      Remotion marketing video project
+docs/media/       launch video and poster image
+```
 
-Contributions are welcome! Please read CONTRIBUTING.md to get started. High-priority areas:
+## Verify changes
 
-[ ] Thermal Receipt Printers: ESC/POS Bluetooth & USB drivers (58mm/80mm).
-[ ] Voice-to-Cart: Offline voice-assisted item search (Web Speech API / Bhashini).
-[ ] More Languages: Additional Indian regional languages (Tamil, Gujarati, Bengali, Malayalam).
-[ ] Hardware Testing: Testing on various Android POS terminals and tablets.
-📄 License
+```bash
+npm test -- --runInBand
+npm run web:build
+```
 
-This project is licensed under the MIT License.
+For an Android release APK:
+
+```bash
+cd android
+./gradlew assembleRelease
+```
+
+## Video source
+
+The launch video in `docs/media/` was planned and rendered using the [Brag](https://github.com/latent-spaces/brag) workflow with Hyperframes. Its editable plan, composition brief, share copy, and source composition are available in [`brag-output-2026-12-01-easybilling/`](brag-output-2026-12-01-easybilling/).
+
+## License
+
+Released under the [MIT License](LICENSE).
