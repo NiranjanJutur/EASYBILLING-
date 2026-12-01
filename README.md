@@ -9,17 +9,6 @@ License: MIT React Native Vite TypeScript Live Demo
 Try the live Web POS right in your browser (no installation required):
 👉 https://easybilling-green.vercel.app/
 
-📸 Screenshots
-Welcome & Language	PIN Login
-<img src="docs/screenshots/01_welcome_registration.png" alt="Welcome and language selection" width="400">	<img src="docs/screenshots/02_login_4digit_pin.png" alt="4-digit PIN login" width="400">
-POS Billing	Udhaar Customer Ledger
-<img src="docs/screenshots/03_pos_billing_screen.png" alt="POS billing screen" width="400">	<img src="docs/screenshots/04_udhaar_customers_ledger.png" alt="Udhaar customers ledger" width="400">
-🎥 Promo Video
-
-Watch the 1080p walkthrough: docs/easybilling-promo.mp4
-
-💡 To play it inline on GitHub, drag-and-drop the MP4 into the README editor on github.com. It uploads and inserts a playable link automatically.
-
 🌟 Highlights
 Fast billing: Create GST-ready invoices for in-store, takeaway, delivery, and wholesale orders.
 Flexible payments: Record cash, UPI, card, credit (udhaar), or split payments. Dynamic UPI QR codes generated for exact bill totals.
