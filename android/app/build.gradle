@@ -81,8 +81,10 @@ android {
         applicationId "com.shopledger"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        // Version codes remain source-controlled; the release tag identifies
+        // the published artifact in CI.
         versionCode 1
-        versionName "1.0"
+        versionName = (System.getenv('VERSION_NAME') ?: '1.0').replaceFirst(/^v/, '')
         multiDexEnabled true
     }
     
@@ -93,6 +95,18 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            } else {
+                // Local verification still works without release credentials.
+                initWith signingConfigs.debug
+            }
+        }
     }
     
     buildTypes {
@@ -100,7 +114,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

@@ -371,6 +371,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             }
           }, 180);
           (zxingReaderRef as any).current = { reset: () => clearInterval(timer) };
+        } else {
+          setCameraError('QR scanner could not load. Refresh the page and try again.');
         }
       }
     } catch (err: any) {

@@ -90,4 +90,19 @@ describe('Registration — Build registration object', () => {
     expect(result.ownerPinHash).not.toBe('8391'); // Must be hashed!
     expect(result.registeredAt).toBeDefined();
   });
+
+  test('keeps named additional stores for multi-store owners', () => {
+    const result = buildRegistration({
+      shopName: 'Main Shop', ownerName: 'Niranjan', phone: '9876543210',
+      address: 'Market Road', city: 'Bengaluru', state: 'Karnataka', stateCode: '29',
+      ownerPin: '2580', businessType: 'retail_shop',
+      additionalStores: [
+        { id: 'store-2', name: 'Main Shop - Branch 2', businessType: 'retail_shop' },
+      ],
+    });
+
+    expect(result.additionalStores).toEqual([
+      { id: 'store-2', name: 'Main Shop - Branch 2', businessType: 'retail_shop' },
+    ]);
+  });
 });

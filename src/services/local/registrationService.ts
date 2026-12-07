@@ -71,6 +71,14 @@ export const buildRegistration = (partial: PartialRegistration): RegistrationDat
     city: (partial.city || '').trim(),
     state: partial.state,
     stateCode: partial.stateCode,
+    businessType: partial.businessType || 'retail_shop',
+    additionalStores: (partial.additionalStores || [])
+      .map((store, index) => ({
+        id: store.id || `store-${index + 2}`,
+        name: store.name.trim(),
+        businessType: store.businessType || partial.businessType || 'retail_shop',
+      }))
+      .filter(store => store.name.length > 0),
     language: partial.language || 'en',
     ownerPinHash: hashPin(partial.ownerPin),
     gstRegistered: partial.gstRegistered || false,

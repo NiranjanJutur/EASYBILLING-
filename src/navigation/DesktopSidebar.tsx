@@ -70,6 +70,7 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ items, onLogout }) => {
 
       {/* Navigation items */}
       <ScrollView style={styles.navList} showsVerticalScrollIndicator={false}>
+        <Text style={styles.navSectionLabel}>WORKSPACE</Text>
         {items.map(item => {
           const isActive = activeRoute.toLowerCase() === item.name.toLowerCase();
           return (
@@ -79,9 +80,9 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ items, onLogout }) => {
               onPress={() => navigation.navigate('MainTabs', { screen: item.name })}
               activeOpacity={0.75}
             >
-              <Text style={[styles.navIcon, isActive && styles.navIconActive]}>
-                {item.icon}
-              </Text>
+              <View style={[styles.navIconWrap, isActive && styles.navIconWrapActive]}>
+                <Text style={[styles.navIcon, isActive && styles.navIconActive]}>{item.icon}</Text>
+              </View>
               <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
                 {item.label}
               </Text>
@@ -91,12 +92,21 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ items, onLogout }) => {
         })}
       </ScrollView>
 
-      {/* Logout at bottom */}
+      {/* The sidebar is the single, consistent place to end a session on desktop. */}
       <View style={styles.divider} />
-      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
-        <Text style={styles.logoutIcon}>🚪</Text>
-        <Text style={styles.logoutText}>Log out</Text>
-      </TouchableOpacity>
+      <View style={styles.accountArea}>
+        <View style={styles.accountIdentity}>
+          <View style={styles.accountAvatar}><Text style={styles.accountAvatarText}>{(staff?.name ?? 'O').charAt(0).toUpperCase()}</Text></View>
+          <View style={styles.accountCopy}>
+            <Text style={styles.accountName} numberOfLines={1}>{staff?.name ?? 'Owner'}</Text>
+            <Text style={styles.accountRole} numberOfLines={1}>{staff?.role ?? 'Store owner'}</Text>
+          </View>
+        </View>
+        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Log out">
+          <Text style={styles.logoutIcon}>↪</Text>
+          <Text style={styles.logoutText}>Log out</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
@@ -105,8 +115,8 @@ const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ items, onLogout }) => {
 
 const styles = StyleSheet.create({
   sidebar: {
-    width: 248,
-    backgroundColor: '#FBFCFA',
+    width: 264,
+    backgroundColor: '#FFFFFF',
     borderRightWidth: 1,
     borderRightColor: COLORS.BORDER,
     flexDirection: 'column',
@@ -116,23 +126,23 @@ const styles = StyleSheet.create({
   storeHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.LG,
-    paddingTop: SPACING.XL,
-    paddingBottom: SPACING.LG,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 20,
     gap: SPACING.MD,
   },
   logoCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: RADIUS.MD,
-    backgroundColor: COLORS.TEXT_HEADING,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: COLORS.PRIMARY,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   logoText: {
     color: COLORS.WHITE,
-    fontSize: FONT_SIZE.MD,
+    fontSize: 18,
     fontWeight: FONT_WEIGHT.BLACK,
   },
   storeInfo: {
@@ -140,7 +150,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   storeName: {
-    fontSize: FONT_SIZE.MD,
+    fontSize: 16,
     fontWeight: FONT_WEIGHT.EXTRABOLD,
     color: COLORS.TEXT_HEADING,
   },
@@ -152,30 +162,49 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: COLORS.BORDER,
-    marginHorizontal: SPACING.LG,
+    marginHorizontal: 20,
   },
   navList: {
     flex: 1,
-    paddingVertical: SPACING.MD,
+    paddingVertical: 14,
+  },
+  navSectionLabel: {
+    color: COLORS.TEXT_DIM,
+    fontSize: 10,
+    fontWeight: FONT_WEIGHT.BOLD,
+    letterSpacing: 1.25,
+    marginLeft: 24,
+    marginBottom: 8,
   },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.MD,
-    paddingVertical: 11,
-    marginHorizontal: SPACING.MD,
-    borderRadius: RADIUS.LG,
-    gap: SPACING.MD,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginHorizontal: 12,
+    marginBottom: 3,
+    borderRadius: 12,
+    gap: 10,
     position: 'relative',
   },
   navItemActive: {
-    backgroundColor: '#EAF4ED',
+    backgroundColor: '#EAF5EC',
   },
+  navIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F3F6F3',
+  },
+  navIconWrapActive: { backgroundColor: COLORS.PRIMARY },
   navIcon: {
-    fontSize: 17,
+    fontSize: 16,
+    color: COLORS.TEXT_BODY,
   },
   navIconActive: {
-    // emoji colors are native — just rely on the background highlight
+    color: COLORS.WHITE,
   },
   navLabel: {
     flex: 1,
@@ -189,21 +218,30 @@ const styles = StyleSheet.create({
   },
   activeIndicator: {
     position: 'absolute',
-    right: 12,
-    width: 6,
-    height: 6,
+    right: 14,
+    width: 5,
+    height: 5,
     borderRadius: RADIUS.FULL,
     backgroundColor: COLORS.PRIMARY_LIGHT,
   },
+  accountArea: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 16 },
+  accountIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, marginBottom: 10 },
+  accountAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#EAF5EC', alignItems: 'center', justifyContent: 'center' },
+  accountAvatarText: { color: COLORS.PRIMARY, fontSize: 12, fontWeight: FONT_WEIGHT.BOLD },
+  accountCopy: { flex: 1, minWidth: 0 },
+  accountName: { color: COLORS.TEXT_HEADING, fontSize: 12, fontWeight: FONT_WEIGHT.BOLD },
+  accountRole: { color: COLORS.TEXT_DIM, fontSize: 10, marginTop: 1, textTransform: 'capitalize' },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.MD,
-    padding: SPACING.LG,
-    marginBottom: SPACING.MD,
+    gap: 10,
+    backgroundColor: '#FFF6F4',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
   },
   logoutIcon: {
-    fontSize: 18,
+    fontSize: 17,
   },
   logoutText: {
     fontSize: FONT_SIZE.SM,

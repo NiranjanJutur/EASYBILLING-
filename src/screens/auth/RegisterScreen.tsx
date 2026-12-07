@@ -19,7 +19,7 @@ import {
 import { COLORS, SPACING, RADIUS, FONT_SIZE, FONT_WEIGHT, SHADOW, COMPONENT } from '../../config/theme';
 import { Language } from '../../utils/i18n';
 import { INDIAN_STATES, isValidGSTIN, getStateCodeFromGSTIN } from '../../config/indianStates';
-import type { PartialRegistration, GSTScheme } from '../../models/Registration';
+import type { PartialRegistration, GSTScheme, BusinessType } from '../../models/Registration';
 import {
   saveRegistration, buildRegistration, isWeakPin, seedOwnerPin,
 } from '../../services/local/registrationService';
@@ -277,11 +277,19 @@ const REG_TEXT: Record<string, Record<string, string>> = {
 
 const TOTAL_STEPS = 6;
 
+const BUSINESS_TYPES: Array<{ key: BusinessType; icon: string; label: string; description: string }> = [
+  { key: 'retail_shop', icon: '🏪', label: 'Shop', description: 'Retail, grocery or general store' },
+  { key: 'restaurant', icon: '🍽️', label: 'Restaurant', description: 'Food, café or takeaway counter' },
+  { key: 'hotel', icon: '🏨', label: 'Hotel', description: 'Hotel or hospitality business' },
+  { key: 'rooms', icon: '🛏️', label: 'Rooms', description: 'Rooms, lodge or homestay' },
+  { key: 'other', icon: '🏢', label: 'Other', description: 'Any other local business' },
+];
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
   const [step, setStep] = useState(1);
-  const [data, setData] = useState<PartialRegistration>({ language: 'en', gstRegistered: false, gstScheme: 'regular' });
+  const [data, setData] = useState<PartialRegistration>({ language: 'en', businessType: 'retail_shop', gstRegistered: false, gstScheme: 'regular' });
   const [confirmPin, setConfirmPin] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showStates, setShowStates] = useState(false);
@@ -290,11 +298,34 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
 
   const lang = data.language || 'en';
   const t = REG_TEXT[lang] || REG_TEXT.en;
+  const normalizedGstin = (data.gstin || '').replace(/\s/g, '').toUpperCase();
+  const gstinIsStructurallyValid = normalizedGstin.length === 15 && isValidGSTIN(normalizedGstin);
+  const gstinMatchesSelectedState = !data.stateCode || getStateCodeFromGSTIN(normalizedGstin) === data.stateCode;
 
   const update = useCallback((field: keyof PartialRegistration, value: any) => {
     setData(prev => ({ ...prev, [field]: value }));
     setErrors(prev => { const n = { ...prev }; delete n[field]; return n; });
   }, []);
+
+  const addStore = () => {
+    const stores = data.additionalStores || [];
+    if (stores.length >= 4) return;
+    update('additionalStores', [...stores, {
+      id: `store-${stores.length + 2}`,
+      name: '',
+      businessType: data.businessType || 'retail_shop',
+    }]);
+  };
+
+  const updateStoreName = (index: number, name: string) => {
+    const stores = [...(data.additionalStores || [])];
+    stores[index] = { ...stores[index], name };
+    update('additionalStores', stores);
+  };
+
+  const removeStore = (index: number) => {
+    update('additionalStores', (data.additionalStores || []).filter((_, storeIndex) => storeIndex !== index));
+  };
 
   const animateStep = useCallback((next: number) => {
     Animated.timing(fadeAnim, { toValue: 0, duration: 120, useNativeDriver: true }).start(() => {
@@ -316,6 +347,7 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
     if (!data.address?.trim()) e.address = t.required;
     if (!data.city?.trim()) e.city = t.required;
     if (!data.state) e.state = t.required;
+    if ((data.additionalStores || []).some(store => !store.name.trim())) e.additionalStores = 'Name every additional store or remove the empty entry.';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -350,8 +382,12 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
     try {
       const reg = buildRegistration(data);
       await saveRegistration(reg);
-      // Seed the owner PIN into the local staff_pins store
+      // Seed the owner PIN into every registered store so a store switch never
+      // leaves the owner locked out on a local-first installation.
       await seedOwnerPin('sms', data.ownerName!.trim(), data.ownerPin!);
+      await Promise.all((reg.additionalStores || []).map(store =>
+        seedOwnerPin(`sms-${store.id}`, data.ownerName!.trim(), data.ownerPin!),
+      ));
       onComplete();
     } catch (err: any) {
       setErrors({ save: err?.message || 'Could not save' });
@@ -437,6 +473,54 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
   const renderStep2 = () => (
     <View style={styles.stepContainer}>
       <Text style={styles.stepTitle}>{t.shopDetails}</Text>
+      <Text style={styles.stepSubtitle}>Choose the business you are setting up</Text>
+      <View style={styles.businessTypeGrid}>
+        {BUSINESS_TYPES.map(type => {
+          const selected = data.businessType === type.key;
+          return (
+            <TouchableOpacity
+              key={type.key}
+              style={[styles.businessTypeCard, selected && styles.businessTypeCardActive]}
+              onPress={() => update('businessType', type.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+            >
+              <Text style={styles.businessTypeIcon}>{type.icon}</Text>
+              <View style={styles.businessTypeCopy}>
+                <Text style={[styles.businessTypeLabel, selected && styles.businessTypeLabelActive]}>{type.label}</Text>
+                <Text style={styles.businessTypeDescription}>{type.description}</Text>
+              </View>
+              {selected ? <Text style={styles.businessTypeCheck}>✓</Text> : null}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <View style={styles.additionalStoresSection}>
+        <View style={styles.additionalStoresHeading}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Other shops or firms</Text>
+            <Text style={styles.additionalStoresHint}>Add a branch only if this owner manages more than one business.</Text>
+          </View>
+          <TouchableOpacity style={styles.addStoreButton} onPress={addStore} disabled={(data.additionalStores || []).length >= 4}>
+            <Text style={styles.addStoreButtonText}>+ Add</Text>
+          </TouchableOpacity>
+        </View>
+        {(data.additionalStores || []).map((store, index) => (
+          <View key={store.id} style={styles.additionalStoreRow}>
+            <TextInput
+              style={[styles.input, styles.additionalStoreInput, errors.additionalStores && !store.name.trim() && styles.inputError]}
+              value={store.name}
+              onChangeText={name => updateStoreName(index, name)}
+              placeholder={`Store ${index + 2} name`}
+              placeholderTextColor={COLORS.TEXT_PLACEHOLDER}
+            />
+            <TouchableOpacity onPress={() => removeStore(index)} accessibilityLabel={`Remove store ${index + 2}`}>
+              <Text style={styles.removeStoreText}>Remove</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+        {errors.additionalStores ? <Text style={styles.errorText}>{errors.additionalStores}</Text> : null}
+      </View>
       {renderInput('shopName', t.shopName)}
       {renderInput('ownerName', t.ownerName)}
       {renderInput('phone', t.phone, '9876543210', { keyboardType: 'phone-pad', maxLength: 10 })}
@@ -524,6 +608,15 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
               autoCapitalize="characters"
             />
             {errors.gstin ? <Text style={styles.errorText}>{errors.gstin}</Text> : null}
+            {!errors.gstin && normalizedGstin.length > 0 && (
+              <View style={[styles.gstinStatus, gstinIsStructurallyValid && gstinMatchesSelectedState ? styles.gstinStatusValid : styles.gstinStatusPending]}>
+                <Text style={styles.gstinStatusText}>
+                  {gstinIsStructurallyValid && gstinMatchesSelectedState
+                    ? `✓ GSTIN format and ${data.state || 'selected state'} code match`
+                    : 'Enter all 15 GSTIN characters to verify the format'}
+                </Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.fieldGroup}>
@@ -652,6 +745,8 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
         <SummaryRow icon="📞" label={t.phone} value={data.phone} />
         <SummaryRow icon="📍" label={t.city} value={`${data.city || ''}, ${data.state || ''}`} />
         {data.gstRegistered && <SummaryRow icon="📋" label={t.gstin} value={data.gstin} />}
+        <SummaryRow icon="🏷️" label="Business type" value={BUSINESS_TYPES.find(type => type.key === data.businessType)?.label} />
+        {(data.additionalStores || []).map(store => <SummaryRow key={store.id} icon="🏬" label="Additional store" value={store.name} />)}
         {data.upiId && <SummaryRow icon="💳" label={t.upiId} value={data.upiId} />}
       </View>
 
@@ -754,6 +849,25 @@ const styles = StyleSheet.create({
   stateItemTextActive: { color: COLORS.PRIMARY, fontWeight: FONT_WEIGHT.BOLD },
   stateCode: { fontSize: FONT_SIZE.XS, color: COLORS.TEXT_DIM, fontWeight: FONT_WEIGHT.SEMIBOLD },
 
+  // Business category
+  businessTypeGrid: { gap: 8, marginBottom: SPACING.LG },
+  businessTypeCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderWidth: 1, borderColor: COLORS.BORDER, backgroundColor: COLORS.WHITE, borderRadius: RADIUS.MD },
+  businessTypeCardActive: { borderColor: COLORS.PRIMARY, backgroundColor: COLORS.PRIMARY_BG, borderWidth: 1.5 },
+  businessTypeIcon: { fontSize: 22, width: 28, textAlign: 'center' },
+  businessTypeCopy: { flex: 1 },
+  businessTypeLabel: { color: COLORS.TEXT_HEADING, fontSize: FONT_SIZE.SM, fontWeight: FONT_WEIGHT.BOLD },
+  businessTypeLabelActive: { color: COLORS.PRIMARY },
+  businessTypeDescription: { color: COLORS.TEXT_DIM, fontSize: FONT_SIZE.XS, marginTop: 1 },
+  businessTypeCheck: { color: COLORS.PRIMARY, fontWeight: FONT_WEIGHT.BLACK, fontSize: 16 },
+  additionalStoresSection: { marginBottom: SPACING.LG },
+  additionalStoresHeading: { flexDirection: 'row', alignItems: 'center', gap: SPACING.SM, marginBottom: SPACING.SM },
+  additionalStoresHint: { color: COLORS.TEXT_DIM, fontSize: FONT_SIZE.XS, lineHeight: 16 },
+  addStoreButton: { backgroundColor: COLORS.PRIMARY_BG, borderRadius: RADIUS.SM, paddingHorizontal: 10, paddingVertical: 7 },
+  addStoreButtonText: { color: COLORS.PRIMARY, fontSize: FONT_SIZE.XS, fontWeight: FONT_WEIGHT.BOLD },
+  additionalStoreRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.SM, marginBottom: SPACING.SM },
+  additionalStoreInput: { flex: 1 },
+  removeStoreText: { color: COLORS.ERROR, fontSize: FONT_SIZE.XS, fontWeight: FONT_WEIGHT.BOLD },
+
   // GST toggle
   toggleRow: { flexDirection: 'row', gap: SPACING.MD, marginBottom: SPACING.LG },
   toggleBtn: { flex: 1, paddingVertical: SPACING.MD, borderRadius: RADIUS.LG, borderWidth: 1.5, borderColor: COLORS.BORDER, backgroundColor: COLORS.WHITE, alignItems: 'center' },
@@ -768,6 +882,10 @@ const styles = StyleSheet.create({
   schemeBtnText: { fontSize: FONT_SIZE.SM, fontWeight: FONT_WEIGHT.SEMIBOLD, color: COLORS.TEXT_DIM },
   schemeBtnTextActive: { color: COLORS.PRIMARY },
   hintText: { fontSize: FONT_SIZE.XS, color: COLORS.WARNING, marginTop: SPACING.SM, fontStyle: 'italic' },
+  gstinStatus: { marginTop: SPACING.XS, borderRadius: RADIUS.SM, paddingHorizontal: SPACING.SM, paddingVertical: 7 },
+  gstinStatusValid: { backgroundColor: '#EAF5EC' },
+  gstinStatusPending: { backgroundColor: '#FFF7E6' },
+  gstinStatusText: { color: COLORS.TEXT_BODY, fontSize: FONT_SIZE.XS, fontWeight: FONT_WEIGHT.SEMIBOLD },
 
   // PIN
   pinSection: { marginBottom: SPACING.LG, alignItems: 'center' },

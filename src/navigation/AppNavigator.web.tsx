@@ -17,8 +17,6 @@ import OwnerDashboard from '../screens/owner/OwnerDashboard';
 import AccountantDashboard from '../screens/accountant/AccountantDashboard';
 import ReportsScreen from '../screens/accountant/ReportsScreen';
 import BillsHistoryScreen from '../screens/bills/BillsHistoryScreen';
-import ScanScreen from '../screens/home/ScanScreen';
-import SlipProcessingScreen from '../screens/home/SlipProcessingScreen';
 import GodownScreen from '../screens/godown/GodownScreen';
 import PurchasesListScreen from '../screens/purchases/PurchasesListScreen';
 import NewPurchaseScreen from '../screens/purchases/NewPurchaseScreen';
@@ -63,8 +61,12 @@ const getTabOptions = (t: any, routeName: string, isDesktop: boolean) => ({
         overflowX: 'auto' as any,
         flexWrap: 'nowrap' as any,
     },
-    tabBarItemStyle: { minWidth: 68, paddingHorizontal: 2 },
+    tabBarItemStyle: { flex: 1, minWidth: 0, paddingHorizontal: 1 },
 });
+
+const hideOnMobile = (isDesktop: boolean) => isDesktop
+    ? undefined
+    : { tabBarItemStyle: { display: 'none' as const } };
 
 const NAV_ITEMS: Record<string, Array<{ name: string; icon: string; label: string }>> = {
     OWNER: [
@@ -104,11 +106,11 @@ const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
         <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
-            <Tab.Screen name="godown" component={GodownScreen} />
+            <Tab.Screen name="godown" component={GodownScreen} options={hideOnMobile(isDesktop)} />
             <Tab.Screen name="billing" component={BillingScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
             <Tab.Screen name="customers" component={CustomersScreen} />
-            <Tab.Screen name="dashboard" component={OwnerDashboard} />
+            <Tab.Screen name="dashboard" component={OwnerDashboard} options={hideOnMobile(isDesktop)} />
         </Tab.Navigator>
     );
 };
@@ -132,7 +134,7 @@ const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
-            <Tab.Screen name="godown" component={GodownScreen} />
+            <Tab.Screen name="godown" component={GodownScreen} options={hideOnMobile(isDesktop)} />
             <Tab.Screen name="customers" component={CustomersScreen} />
         </Tab.Navigator>
     );
@@ -180,8 +182,6 @@ const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; 
                     {() => <TabNavigator role={role} lang={lang} />}
                 </Stack.Screen>
                 <Stack.Screen name="Bills" component={BillsHistoryScreen} options={{ headerShown: true, title: 'Bills History' }} />
-                <Stack.Screen name="ScanScreen" component={ScanScreen} options={{ headerShown: true, title: 'Scan Product' }} />
-                <Stack.Screen name="SlipProcessing" component={SlipProcessingScreen} options={{ headerShown: true, title: 'Process Slip' }} />
                 <Stack.Screen name="NewPurchase" component={NewPurchaseScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="PurchaseDetail" component={PurchaseDetailScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="SuppliersList" component={SuppliersListScreen} options={{ headerShown: false }} />

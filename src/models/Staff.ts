@@ -15,7 +15,7 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
   OWNER: 'Owner',
   CASHIER: 'Cashier',
   STOCK_MANAGER: 'Stock Manager',
-  ACCOUNTANT: 'Accountant',
+  ACCOUNTANT: 'Accountant / CA',
 };
 
 /** Roles that may record purchases and pay suppliers. */

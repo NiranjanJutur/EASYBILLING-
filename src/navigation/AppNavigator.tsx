@@ -28,8 +28,6 @@ import OwnerDashboard     from '../screens/owner/OwnerDashboard';
 import AccountantDashboard from '../screens/accountant/AccountantDashboard';
 import ReportsScreen      from '../screens/accountant/ReportsScreen';
 import BillsHistoryScreen from '../screens/bills/BillsHistoryScreen';
-import ScanScreen         from '../screens/home/ScanScreen';
-import SlipProcessingScreen from '../screens/home/SlipProcessingScreen';
 import PurchasesListScreen  from '../screens/purchases/PurchasesListScreen';
 import NewPurchaseScreen    from '../screens/purchases/NewPurchaseScreen';
 import PurchaseDetailScreen from '../screens/purchases/PurchaseDetailScreen';
@@ -215,8 +213,6 @@ const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; 
         {() => <TabNavigator role={role} lang={lang} />}
       </Stack.Screen>
       <Stack.Screen name="Bills"          component={BillsHistoryScreen}   options={{ headerShown: true,  title: 'Bills History' }} />
-      <Stack.Screen name="ScanScreen"     component={ScanScreen}            options={{ headerShown: true,  title: 'Scan' }} />
-      <Stack.Screen name="SlipProcessing" component={SlipProcessingScreen}  options={{ headerShown: true,  title: 'Slips' }} />
       <Stack.Screen name="NewPurchase"    component={NewPurchaseScreen}     options={{ headerShown: false }} />
       <Stack.Screen name="PurchaseDetail" component={PurchaseDetailScreen}  options={{ headerShown: false }} />
       <Stack.Screen name="SuppliersList"  component={SuppliersListScreen}   options={{ headerShown: false }} />

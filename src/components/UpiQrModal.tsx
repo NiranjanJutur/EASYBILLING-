@@ -15,7 +15,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, Modal, TouchableOpacity, TextInput,
+  View, Text, Modal, TouchableOpacity, TextInput, Share,
   StyleSheet, Platform, Linking, ActivityIndicator,
   ScrollView, Alert,
 } from 'react-native';
@@ -133,7 +133,7 @@ export default function UpiQrModal({
   };
 
   // Copy payment details
-  const shareDetails = () => {
+  const shareDetails = async () => {
     const text = [
       `Payment to ${storeName}`,
       `Amount: ₹${parsedAmount.toFixed(2)}`,
@@ -141,12 +141,35 @@ export default function UpiQrModal({
       note ? `Note: ${note}` : '',
     ].filter(Boolean).join('\n');
 
-    if (Platform.OS === 'web' && navigator?.clipboard) {
-      navigator.clipboard.writeText(text).then(() => {
-        Alert.alert('Copied!', 'Payment details copied to clipboard.');
-      });
-    } else {
-      Alert.alert('Payment Details', text);
+    try {
+      if (Platform.OS !== 'web') {
+        await Share.share({ title: `Payment to ${storeName}`, message: text });
+        return;
+      }
+
+      if (navigator.share) {
+        await navigator.share({ title: `Payment to ${storeName}`, text });
+        return;
+      }
+
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (!copied) throw new Error('Clipboard unavailable');
+      }
+      Alert.alert('Copied!', 'Payment details copied to clipboard.');
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') {
+        Alert.alert('Could not share', 'Please copy the UPI details manually and try again.');
+      }
     }
   };
 

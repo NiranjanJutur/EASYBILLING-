@@ -38,6 +38,8 @@ export default defineConfig(({ mode }) => ({
         alias: {
             'react-native': 'react-native-web',
             'react-native-linear-gradient': 'react-native-web-linear-gradient',
+            // react-native-share depends on Android-only native exports.
+            'react-native-share': resolve('./src/config/reactNativeShare.web.ts'),
             '@env': resolve('./src/config/env-mock.ts'),
             // Force a single React instance to avoid "Invalid hook call" warnings
             'react': resolve('./node_modules/react'),
@@ -59,7 +61,7 @@ export default defineConfig(({ mode }) => ({
     optimizeDeps: {
         entries: ['index.html', 'index.web.html'],
         // Pre-bundle react-native-web to avoid issues
-        include: ['react-native-web', 'firebase/app', 'firebase/firestore', 'firebase/auth', 'firebase/storage'],
+        include: ['react-native-web'],
         esbuildOptions: {
             resolveExtensions: [
                 '.web.js',

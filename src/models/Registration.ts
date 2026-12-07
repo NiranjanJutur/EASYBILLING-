@@ -8,6 +8,16 @@ import type { Language } from '../utils/i18n';
 /** GST scheme type — determines invoice title */
 export type GSTScheme = 'regular' | 'composition';
 
+/** Primary business category selected during first-run setup. */
+export type BusinessType = 'retail_shop' | 'restaurant' | 'hotel' | 'rooms' | 'other';
+
+/** A separately selectable shop, branch, or firm owned by the same account. */
+export interface AdditionalStore {
+  id: string;
+  name: string;
+  businessType: BusinessType;
+}
+
 /** A staff member created during registration */
 export interface StaffMember {
   id: string;
@@ -28,6 +38,8 @@ export interface RegistrationData {
   stateCode: string;       // 2-digit GST state code
   language: Language;
   ownerPinHash: string;    // SHA-256 of owner's 4-digit PIN
+  businessType: BusinessType;
+  additionalStores: AdditionalStore[];
 
   // ── GST (optional) ──
   gstRegistered: boolean;
@@ -54,6 +66,8 @@ export interface RegistrationData {
 
 /** Partial registration — used while stepping through the wizard */
 export interface PartialRegistration {
+  businessType?: BusinessType;
+  additionalStores?: AdditionalStore[];
   shopName?: string;
   ownerName?: string;
   phone?: string;

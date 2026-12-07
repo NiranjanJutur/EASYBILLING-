@@ -101,7 +101,16 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
           state: reg.state,
           stateCode: reg.stateCode,
         };
-        const updated = [registeredStore, ...STORES.filter(s => s.id !== 'sms')];
+        const additionalStores = (reg.additionalStores || []).map((store, index): StoreConfig => ({
+          ...registeredStore,
+          id: `sms-${store.id || index + 2}`,
+          name: store.name,
+          // Additional locations need their own GSTIN when applicable, so never
+          // silently reuse the first shop's tax registration.
+          gstin: '',
+          upiId: undefined,
+        }));
+        const updated = [registeredStore, ...additionalStores, ...STORES.filter(s => s.id !== 'sms')];
         setStoreList(updated);
         setActiveStoreState(registeredStore);
       }

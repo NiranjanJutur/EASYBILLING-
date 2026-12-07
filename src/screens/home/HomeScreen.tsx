@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity,
-    Alert, Platform, RefreshControl,
+    RefreshControl, useWindowDimensions,
 } from 'react-native';
 import { COLORS, SPACING, RADIUS, FONT_SIZE, FONT_WEIGHT } from '../../config/theme';
 import { getDailySalesSummary, getTransactions, getLowStockProducts } from '../../services/firebase/firestoreService';
@@ -41,9 +41,13 @@ const StatCard = ({ icon, label, value, color, detail, featured }: {
 
 const QuickAction = ({ icon, label, onPress, badge, accent }: {
     icon: string; label: string; onPress: () => void; badge?: string; accent?: string;
-}) => (
+}) => {
+    const { width } = useWindowDimensions();
+    const cardWidth = width >= 1400 ? '19.15%' : width >= 960 ? '23.8%' : width >= 600 ? '31.8%' : '48.5%';
+
+    return (
     <TouchableOpacity
-        style={[styles.quickAction, accent ? { borderColor: accent, borderWidth: 1.5 } : null]}
+        style={[styles.quickAction, { width: cardWidth }]}
         onPress={onPress}
         activeOpacity={0.7}
     >
@@ -57,7 +61,8 @@ const QuickAction = ({ icon, label, onPress, badge, accent }: {
             </View>
         ) : null}
     </TouchableOpacity>
-);
+    );
+};
 
 const TransactionRow = ({ txn }: { txn: Transaction }) => {
     const time = new Date(txn.timestamp).toLocaleTimeString('en-IN', {
@@ -134,20 +139,9 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
     const { totalOutstanding, refresh: refreshUdhaar } = useUdhaar();
     const { startListening, isListening } = useVoice();
     const { activeStore } = useStore();
-    const { staff, logout } = useSession();
+    const { staff } = useSession();
     const canBill = role !== 'STOCK_MANAGER';
     const canBuy = PURCHASE_ROLES.includes(role as StaffRole);
-
-    const confirmLogout = () => {
-        if (Platform.OS === 'web') {
-            if (window.confirm('Log out of this device?')) logout();
-            return;
-        }
-        Alert.alert('Log out', 'Log out of this device?', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Log out', style: 'destructive', onPress: logout },
-        ]);
-    };
 
     // ── Data Loading ──────────────────────────────────────────────────────────
     const loadData = async () => {
@@ -244,17 +238,9 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                     <View style={styles.heroBadges}>
                         <View style={styles.roleBadge}>
                             <Text style={styles.roleBadgeText}>
-                                {staff?.name || t.roles[role as keyof typeof t.roles] || role}
+                                {t.roles[role as keyof typeof t.roles] || role}
                             </Text>
                         </View>
-                        <TouchableOpacity
-                            style={styles.logoutBtn}
-                            onPress={confirmLogout}
-                            accessibilityRole="button"
-                            accessibilityLabel="Log out"
-                        >
-                            <Text style={styles.logoutText}>⎋ Log out</Text>
-                        </TouchableOpacity>
                     </View>
                 </View>
                 <View style={styles.heroFooter}>
@@ -310,13 +296,6 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                             badge={isListening ? '●' : undefined}
                         />
                     )}
-                    {canBill && (
-                        <QuickAction
-                            icon="📸" label="Scan Slip"
-                            onPress={() => navigation.navigate('SlipProcessing')}
-                            accent="#8E44AD"
-                        />
-                    )}
                     {canBuy && (
                         <QuickAction
                             icon="🚚" label="Purchases"
@@ -324,11 +303,6 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                             accent="#B45309"
                         />
                     )}
-                    <QuickAction
-                        icon="🔍" label="Barcode Scan"
-                        onPress={() => navigation.navigate('ScanScreen')}
-                        accent="#2980B9"
-                    />
                     <QuickAction
                         icon="📦" label={t.actions.inventory}
                         onPress={() => navigation.navigate('items')}
@@ -462,8 +436,6 @@ const styles = StyleSheet.create({
     heroStatus: { alignItems: 'flex-end', gap: 4 },
     heroRefresh: { fontSize: 10, color: 'rgba(255,255,255,0.62)' },
     heroBadges: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-    logoutBtn: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
-    logoutText: { color: '#fff', fontSize: 11, fontWeight: '800' },
     roleBadge: {
         backgroundColor: 'rgba(255,255,255,0.2)',
         paddingHorizontal: 10,
@@ -545,13 +517,13 @@ const styles = StyleSheet.create({
     billNowText: { color: COLORS.WHITE, fontSize: 12, fontWeight: '800' },
 
     // Quick Actions
-    actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-start' },
     quickAction: {
-        width: '31.7%',
         backgroundColor: '#fff',
-        paddingVertical: 14,
+        minHeight: 108,
+        paddingVertical: 12,
         paddingHorizontal: 8,
-        borderRadius: 18,
+        borderRadius: 16,
         alignItems: 'center',
         justifyContent: 'center',
         elevation: 1,
@@ -570,7 +542,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#f5f5f5',
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 6,
+        marginBottom: 5,
     },
     quickIcon: { fontSize: 22 },
     quickLabel: { fontSize: 10, fontWeight: '700', color: COLORS.TEXT_DIM, textAlign: 'center' },
