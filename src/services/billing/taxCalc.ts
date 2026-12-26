@@ -146,6 +146,11 @@ export interface TaxCalcOptions {
   customerGstin?: string;
 }
 
+/** Do not charge a customer when the invoice and checkout totals differ. */
+export function invoiceMatchesCharge(invoiceTotal: number, chargeTotal: number): boolean {
+  return Number.isFinite(invoiceTotal) && Number.isFinite(chargeTotal) && Math.abs(invoiceTotal - chargeTotal) < 0.001;
+}
+
 export function computeTax(
   items: TaxLineItem[],
   opts: TaxCalcOptions = {},

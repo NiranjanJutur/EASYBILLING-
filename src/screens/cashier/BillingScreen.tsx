@@ -32,7 +32,7 @@ import { useSession } from '../../context/SessionContext';
 import { useStore } from '../../context/StoreContext';
 import UpiQrModal from '../../components/UpiQrModal';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
-import { computeTax } from '../../services/billing/taxCalc';
+import { computeTax, invoiceMatchesCharge } from '../../services/billing/taxCalc';
 import {
   downloadPDF, printBill,
   shareViaWhatsApp, shareViaNativeShare,
@@ -285,6 +285,15 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   // ── Checkout ───────────────────────────────────────────────────────────────
   const handleCheckout = useCallback(async () => {
     if (cart.length === 0) { Alert.alert('Empty cart', 'Add items to the cart first.'); return; }
+    const invoiceTax = computeTax(cart, {
+      discountRupees: discountAmount,
+      storeGstin: activeStore.gstin,
+      customerGstin: selectedCustomer?.gstNumber,
+    });
+    if (!invoiceMatchesCharge(invoiceTax.grandTotal, totals.grandTotal)) {
+      Alert.alert('Billing calculation mismatch', 'Checkout is paused because the invoice total does not match the amount to be charged. Please do not collect payment for this bill.');
+      return;
+    }
     if (payment === 'UDHAAR' && !selectedCustomer) {
       Alert.alert('Customer needed', 'Choose a customer to give Udhaar.'); return;
     }
@@ -321,7 +330,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     } finally {
       setLoading(false);
     }
-  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName]);
+  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName, activeStore.gstin]);
 
   /** Build a consistent InvoiceData object from current receipt state */
   const buildInvoiceData = useCallback((): InvoiceData | null => {

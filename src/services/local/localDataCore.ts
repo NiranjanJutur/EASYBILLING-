@@ -4,7 +4,6 @@
  */
 import { kvStore } from '../offline/kvStore';
 import { getActiveStoreId } from '../activeStoreId';
-import { PIN_MAP } from '../../config/constants';
 import { Product } from '../../models/Product';
 import { Customer } from '../../models/Customer';
 import { Transaction, TransactionItem } from '../../models/Transaction';
@@ -168,12 +167,7 @@ const failKey = (storeId: string) => `sms_local:${storeId}:login_fail`;
 const getPinRecords = async (storeId = getActiveStoreId()): Promise<LocalPinRecord[]> => {
     const saved = await kvStore.get<LocalPinRecord[]>(key(KEYS.STAFF_PINS, storeId));
     if (Array.isArray(saved)) return saved;
-    const defaults = Object.entries(PIN_MAP).map(([pin, entry]) => {
-        const role = entry.role as StaffRole;
-        return { id: `local-${role.toLowerCase()}`, name: entry.name, role, hash: pinHash(storeId, role, pin) };
-    });
-    await kvStore.set(key(KEYS.STAFF_PINS, storeId), defaults);
-    return defaults;
+    return [];
 };
 
 export const staffLogin = async (storeId: string, pin: string): Promise<StaffLoginResult> => {
@@ -197,12 +191,12 @@ export const setStaffPin = async (ownerPin: string, role: StaffRole, newPin: str
     const records = await getPinRecords(storeId);
     const owner = records.find(record => record.role === 'OWNER');
     if (!owner || owner.hash !== pinHash(storeId, 'OWNER', ownerPin)) throw new Error('Owner PIN is incorrect');
-    if (!records.some(record => record.role === role)) throw new Error('Staff role not found');
     if (records.some(record => record.role !== role && record.hash === pinHash(storeId, record.role, newPin))) {
         throw new Error('That PIN is already assigned to another role');
     }
-    const selected = records.find(record => record.role === role)!;
-    selected.hash = pinHash(storeId, role, newPin);
+    const selected = records.find(record => record.role === role);
+    if (selected) selected.hash = pinHash(storeId, role, newPin);
+    else records.push({ id: `local-${role.toLowerCase()}`, name: role.replace('_', ' '), role, hash: pinHash(storeId, role, newPin) });
     await kvStore.set(key(KEYS.STAFF_PINS, storeId), records);
 };
 

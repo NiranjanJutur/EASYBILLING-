@@ -17,7 +17,6 @@ import {
 } from './offlineStore';
 import { kvStore } from './kvStore';
 import { uuid, shortCode, sha256 } from '../../utils/ids';
-import { PIN_MAP } from '../../config/constants';
 import type { Product } from '../../models/Product';
 import type { Customer } from '../../models/Customer';
 import type { Transaction, TransactionItem } from '../../models/Transaction';
@@ -415,17 +414,9 @@ const FAIL_KEY = (sid: string) => `sms_offline_login_fail:${sid}`;
 interface SavedCred { storeId: string; id: string; name: string; role: StaffRole; hash: string; savedAt: number }
 const credHash = (sid: string, id: string, pin: string) => sha256(`sms-offline-v1|${sid}|${id}|${pin}`);
 
-const pinMapLogin = (pin: string, sid: string): StaffLoginResult | null => {
-  const entry = PIN_MAP[pin];
-  if (!entry) return null;
-  return { ok: true, id: `local-${entry.role.toLowerCase()}`, name: entry.name, role: entry.role as StaffRole, storeId: sid };
-};
-
 const offlineLogin = async (sid: string, pin: string): Promise<StaffLoginResult> => {
   const creds = ((await kvStore.get<SavedCred[]>(CRED_KEY)) ?? []).filter(c => c.storeId === sid);
   if (creds.length === 0) {
-    const local = pinMapLogin(pin, sid);
-    if (local) return local;
     return { ok: false, error: 'No internet. Log in once while online on this device, then offline login will work.' };
   }
   const fail = (await kvStore.get<{ count: number; since: number }>(FAIL_KEY(sid))) ?? { count: 0, since: Date.now() };
@@ -450,10 +441,6 @@ export const staffLogin = async (sid: string, pin: string): Promise<StaffLoginRe
       const creds = ((await kvStore.get<SavedCred[]>(CRED_KEY)) ?? []).filter(c => !(c.storeId === sid && c.id === r.id));
       creds.push({ storeId: sid, id: r.id, name: r.name ?? r.role, role: r.role, hash: credHash(sid, r.id, pin), savedAt: Date.now() });
       await kvStore.set(CRED_KEY, creds);
-    }
-    if (!r.ok) {
-      const local = pinMapLogin(pin, sid);
-      if (local) return local;
     }
     return r;
   } catch (err) {

@@ -4,7 +4,13 @@
  * Run: npx jest __tests__/taxCalc.test.ts
  */
 
-import { computeTax, amountInWords, isInterState, gstinStateCode } from '../src/services/billing/taxCalc';
+import { computeTax, amountInWords, isInterState, gstinStateCode, invoiceMatchesCharge } from '../src/services/billing/taxCalc';
+
+it('rejects a bill when the invoice and checkout amounts differ', () => {
+  expect(invoiceMatchesCharge(107, 107)).toBe(true);
+  expect(invoiceMatchesCharge(107, 108)).toBe(false);
+  expect(invoiceMatchesCharge(NaN, 108)).toBe(false);
+});
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

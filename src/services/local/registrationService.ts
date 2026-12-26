@@ -112,21 +112,6 @@ export const seedOwnerPin = async (
         hash: sha256(`sms-local-v1|${storeId}|${s.role}|${s.pin}`),
       });
     }
-  } else {
-    // Keep 4-digit default staff PINs for other roles so staff logins work
-    const defaults: Array<{ role: StaffRole; name: string; pin: string }> = [
-      { role: 'CASHIER', name: 'Cashier', pin: '2001' },
-      { role: 'STOCK_MANAGER', name: 'Stock Manager', pin: '1985' },
-      { role: 'ACCOUNTANT', name: 'Accountant', pin: '1995' },
-    ];
-    for (const d of defaults) {
-      records.push({
-        id: `local-${d.role.toLowerCase()}`,
-        name: d.name,
-        role: d.role,
-        hash: sha256(`sms-local-v1|${storeId}|${d.role}|${d.pin}`),
-      });
-    }
   }
 
   await kvStore.set(pinKey, records);
