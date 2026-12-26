@@ -6,6 +6,7 @@ import { kvStore } from '../offline/kvStore';
 import { sha256 } from '../../utils/ids';
 import type { RegistrationData, PartialRegistration, StaffMember } from '../../models/Registration';
 import type { StaffRole } from '../../models/Staff';
+import { isStaffPin } from '../../models/Staff';
 import type { Language } from '../../utils/i18n';
 
 const REG_KEY = 'sms_registration';
@@ -18,7 +19,7 @@ export const hashPin = (pin: string): string => sha256(`sms-reg-v1|${pin}`);
 
 /** Check if a PIN is too simple (1234, 0000, 1111, sequential, years) */
 export const isWeakPin = (pin: string): boolean => {
-  if (pin.length !== 4) return true;
+  if (!isStaffPin(pin)) return true;
   // All same digit: 0000, 1111, ...
   if (/^(\d)\1{3}$/.test(pin)) return true;
   // Sequential ascending: 1234, 2345, ...
@@ -63,6 +64,7 @@ export const buildRegistration = (partial: PartialRegistration): RegistrationDat
   if (!partial.shopName || !partial.ownerName || !partial.phone || !partial.state || !partial.stateCode || !partial.ownerPin) {
     throw new Error('Missing required fields');
   }
+  if (isWeakPin(partial.ownerPin)) throw new Error('Choose a less predictable four-digit owner PIN');
   return {
     shopName: partial.shopName.trim(),
     ownerName: partial.ownerName.trim(),
@@ -97,6 +99,9 @@ export const seedOwnerPin = async (
   ownerPin: string,
   staffList?: Array<{ name: string; role: StaffRole; pin: string }>
 ): Promise<void> => {
+  if (isWeakPin(ownerPin) || staffList?.some(member => isWeakPin(member.pin))) {
+    throw new Error('Choose a less predictable four-digit PIN');
+  }
   const pinKey = `sms_local:${storeId}:staff_pins`;
   const ownerHash = sha256(`sms-local-v1|${storeId}|OWNER|${ownerPin}`);
   const records: Array<{ id: string; name: string; role: StaffRole; hash: string }> = [

@@ -15,7 +15,6 @@ const AppInner = () => {
     const { reloadStore } = useStore();
     const [lang, setLang] = useState<Language>('en');
     const [registered, setRegistered] = useState<boolean | null>(null);
-    const [showRegister, setShowRegister] = useState(false);
 
     // Check registration status on launch
     useEffect(() => {
@@ -37,7 +36,6 @@ const AppInner = () => {
     const handleRegistrationComplete = async () => {
         await reloadStore();
         setRegistered(true);
-        setShowRegister(false);
     };
 
     // Every query is scoped to the logged-in staff member's store.
@@ -54,13 +52,12 @@ const AppInner = () => {
     return (
         <SafeAreaView style={styles.container}>
             <StatusBar barStyle="dark-content" backgroundColor={COLORS.BACKGROUND} />
-            {!registered || showRegister ? (
+            {!registered ? (
                 <RegisterScreen onComplete={handleRegistrationComplete} />
             ) : !staff ? (
                 <LoginScreen
                     onLogin={login}
                     onLangChange={setLang}
-                    onRegisterPress={() => setShowRegister(true)}
                 />
             ) : (
                 <AppNavigator role={staff.role} lang={lang} />

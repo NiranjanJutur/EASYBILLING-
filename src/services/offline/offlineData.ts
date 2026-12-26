@@ -25,6 +25,7 @@ import type {
   Supplier, SupplierInput, Purchase, PurchaseItem, SupplierPayment, NewPurchase, NewPurchaseResult,
 } from '../../models/Supplier';
 import type { StaffRole } from '../../models/Staff';
+import { isLegacyDefaultPin, isStaffPin } from '../../models/Staff';
 
 const storeId = () => getActiveStoreId();
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -445,10 +446,11 @@ const offlineLogin = async (sid: string, pin: string): Promise<StaffLoginResult>
 };
 
 export const staffLogin = async (sid: string, pin: string): Promise<StaffLoginResult> => {
+  if (!isStaffPin(pin)) return { ok: false, error: 'PIN must be 4 digits' };
   try {
     const r = await DB.staffLogin(sid, pin);
     reportOnline(true);
-    if (r.ok && r.id && r.role) {
+    if (r.ok && r.id && r.role && !r.requiresPinChange) {
       const creds = ((await kvStore.get<SavedCred[]>(CRED_KEY)) ?? []).filter(c => !(c.storeId === sid && c.id === r.id));
       creds.push({ storeId: sid, id: r.id, name: r.name ?? r.role, role: r.role, hash: credHash(sid, r.id, pin), savedAt: Date.now() });
       await kvStore.set(CRED_KEY, creds);
@@ -457,6 +459,7 @@ export const staffLogin = async (sid: string, pin: string): Promise<StaffLoginRe
   } catch (err) {
     if (!isNetworkError(err)) throw err;
     reportOnline(false);
+    if (isLegacyDefaultPin(pin)) return { ok: false, error: 'Connect to the internet to replace a default PIN' };
     return offlineLogin(sid, pin);
   }
 };

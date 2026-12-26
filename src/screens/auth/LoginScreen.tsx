@@ -5,7 +5,7 @@ import {
 import { COLORS, SPACING, RADIUS, FONT_SIZE, FONT_WEIGHT, SHADOW } from '../../config/theme';
 import { TRANSLATIONS, Language } from '../../utils/i18n';
 import { useStore } from '../../context/StoreContext';
-import { staffLogin } from '../../services/firebase/firestoreService';
+import { replaceDefaultOwnerPin, staffLogin } from '../../services/firebase/firestoreService';
 import { setActiveStoreId } from '../../services/activeStoreId';
 import { ENV } from '../../config/env';
 import type { StaffRole, StaffSession } from '../../models/Staff';
@@ -14,7 +14,6 @@ import { ROLE_LABELS } from '../../models/Staff';
 interface LoginScreenProps {
     onLogin: (staff: StaffSession) => void;
     onLangChange?: (l: Language) => void;
-    onRegisterPress?: () => void;
 }
 
 const LANGUAGES: { key: Language; label: string }[] = [
@@ -36,13 +35,17 @@ const TEXT: Record<string, { store: string; pin: string; login: string; hint: st
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
 const DEV_ROLES: StaffRole[] = ['OWNER', 'CASHIER', 'STOCK_MANAGER', 'ACCOUNTANT'];
 
-const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProps) => {
+const LoginScreen = ({ onLogin, onLangChange }: LoginScreenProps) => {
     const [lang, setLang] = useState<Language>('en');
     const [pin, setPin] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const [rotatePin, setRotatePin] = useState(false);
+    const [newPin, setNewPin] = useState('');
+    const [confirmPin, setConfirmPin] = useState('');
     const { activeStore, setActiveStore, stores } = useStore();
     const inputRef = useRef<TextInput>(null);
+    const busy = useRef(false);
 
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     const L = TEXT[lang] || TEXT.en;
@@ -53,11 +56,12 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
     };
 
     const attemptLoginWithPin = async (candidatePin: string) => {
-        if (isLoading) return;
+        if (busy.current || rotatePin) return;
         if (!/^\d{4}$/.test(candidatePin)) {
             setError('PIN must be 4 digits');
             return;
         }
+        busy.current = true;
         setIsLoading(true);
         setError('');
         try {
@@ -67,6 +71,11 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
                 const left = res.attemptsLeft !== undefined && !res.locked ? ` (${res.attemptsLeft} tries left)` : '';
                 setError((res.error || 'Wrong PIN') + left);
                 setPin('');
+                return;
+            }
+            if (res.requiresPinChange) {
+                setPin(candidatePin);
+                setRotatePin(true);
                 return;
             }
             onLogin({
@@ -79,6 +88,32 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
         } catch (err: any) {
             setError(err?.message || 'Could not log in');
         } finally {
+            busy.current = false;
+            setIsLoading(false);
+        }
+    };
+
+    const saveNewPin = async () => {
+        if (busy.current) return;
+        if (!/^[0-9]{4}$/.test(newPin) || newPin !== confirmPin) {
+            setError('Enter and confirm your new four-digit PIN');
+            return;
+        }
+        busy.current = true;
+        setIsLoading(true);
+        setError('');
+        try {
+            setActiveStoreId(activeStore.id);
+            await replaceDefaultOwnerPin(activeStore.id, pin, newPin);
+            setRotatePin(false);
+            setNewPin('');
+            setConfirmPin('');
+            setPin('');
+            setError('PIN changed. Enter the new PIN to log in.');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not change the PIN');
+        } finally {
+            busy.current = false;
             setIsLoading(false);
         }
     };
@@ -142,6 +177,7 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
                                     key={store.id}
                                     style={[styles.storeCard, isActive && { borderColor: store.color, borderWidth: 2, backgroundColor: store.color + '0D' }]}
                                     onPress={() => { setActiveStore(store); setError(''); }}
+                                    disabled={isLoading || rotatePin}
                                     activeOpacity={0.8}
                                     accessibilityRole="button"
                                     accessibilityState={{ selected: isActive }}
@@ -160,7 +196,29 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
                         </>
                     )}
 
-                    <View style={styles.pinCard}>
+                    {rotatePin ? (
+                        <View style={styles.pinCard}>
+                            <Text style={styles.pinTitle}>Replace the old owner PIN</Text>
+                            <Text style={styles.hint}>Choose a new four-digit PIN before opening the shop.</Text>
+                            <TextInput style={styles.key} placeholder="New owner PIN" accessibilityLabel="New owner PIN"
+                                secureTextEntry keyboardType="number-pad" maxLength={4} value={newPin} onChangeText={setNewPin} />
+                            <TextInput style={styles.key} placeholder="Confirm owner PIN" accessibilityLabel="Confirm owner PIN"
+                                secureTextEntry keyboardType="number-pad" maxLength={4} value={confirmPin} onChangeText={setConfirmPin} />
+                            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                            <TouchableOpacity style={[styles.loginBtn, { backgroundColor: activeStore.color }]} disabled={isLoading} onPress={saveNewPin}>
+                                {isLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.loginBtnText}>Change PIN</Text>}
+                            </TouchableOpacity>
+                            <TouchableOpacity disabled={isLoading} style={styles.reRegisterBtn} onPress={() => {
+                                setRotatePin(false);
+                                setPin('');
+                                setNewPin('');
+                                setConfirmPin('');
+                                setError('');
+                            }}>
+                                <Text style={styles.reRegisterText}>Back to login</Text>
+                            </TouchableOpacity>
+                        </View>
+                    ) : <View style={styles.pinCard}>
                         <Text style={styles.pinTitle}>{L.pin}</Text>
                         <TouchableOpacity activeOpacity={1} onPress={() => inputRef.current?.focus()} style={styles.dotsRow}>
                             {[0, 1, 2, 3].map(i => (
@@ -225,14 +283,9 @@ const LoginScreen = ({ onLogin, onLangChange, onRegisterPress }: LoginScreenProp
                             {isLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.loginBtnText}>{L.login}</Text>}
                         </TouchableOpacity>
                         <Text style={styles.hint}>{L.hint}</Text>
-                        {onRegisterPress && (
-                            <TouchableOpacity style={styles.reRegisterBtn} onPress={onRegisterPress}>
-                                <Text style={styles.reRegisterText}>⚙️ Edit Shop Registration Details</Text>
-                            </TouchableOpacity>
-                        )}
-                    </View>
+                    </View>}
 
-                    {ENV.IS_DEV && (
+                    {ENV.IS_DEV && !rotatePin && (
                         <View style={styles.devBox}>
                             <Text style={styles.devTitle}>Developer shortcut · debug builds only</Text>
                             <View style={styles.devRow}>

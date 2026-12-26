@@ -9,7 +9,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { StaffSession } from '../models/Staff';
 
-const STORAGE_KEY = 'sms_staff_session';
+const STORAGE_KEY = 'sms_staff_session_v2';
 
 let currentStaff: StaffSession | null = null;
 

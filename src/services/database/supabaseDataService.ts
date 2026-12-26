@@ -14,6 +14,7 @@ import type {
   NewPurchase, NewPurchaseResult, PurchasePaymentStatus,
 } from '../../models/Supplier';
 import type { StaffRole } from '../../models/Staff';
+import { isStaffPin, isLegacyDefaultPin } from '../../models/Staff';
 import { getActiveStoreId } from '../activeStoreId';
 
 /**
@@ -454,15 +455,23 @@ export interface StaffLoginResult {
   error?: string;
   attemptsLeft?: number;
   locked?: boolean;
+  requiresPinChange?: boolean;
 }
 
 export const staffLogin = async (storeId: string, pin: string): Promise<StaffLoginResult> => {
+  if (!isStaffPin(pin)) return { ok: false, error: 'PIN must be 4 digits' };
   const { data, error } = await supabase.rpc('staff_login', { p_store_id: storeId, p_pin: pin });
   if (error) fail(error);
-  return data as StaffLoginResult;
+  const result = data as StaffLoginResult;
+  if (!result.ok || !isLegacyDefaultPin(pin)) return result;
+  return result.role === 'OWNER'
+    ? { ...result, requiresPinChange: true }
+    : { ok: false, error: 'Ask the owner to set a new staff PIN' };
 };
 
 export const setStaffPin = async (ownerPin: string, role: StaffRole, newPin: string): Promise<void> => {
+  if (!isStaffPin(ownerPin) || !isStaffPin(newPin)) throw new Error('PIN must be 4 digits');
+  if (isLegacyDefaultPin(newPin)) throw new Error('Choose a PIN that was not a default');
   const { data, error } = await supabase.rpc('set_staff_pin', {
     p_store_id: getActiveStoreId(),
     p_owner_pin: ownerPin,

@@ -8,6 +8,9 @@ import { Product } from '../../models/Product';
 import { Customer } from '../../models/Customer';
 import { Transaction, TransactionItem } from '../../models/Transaction';
 import type { StaffRole } from '../../models/Staff';
+import { isLegacyDefaultPin, isStaffPin, RETIRED_DEFAULT_PINS } from '../../models/Staff';
+import { hashPin, isWeakPin } from './registrationService';
+import type { RegistrationData } from '../../models/Registration';
 import type {
     PurchaseFilter, SaleInput, SaleResult, StaffLoginResult,
 } from '../database/supabaseDataService';
@@ -227,33 +230,53 @@ const getPinRecords = async (storeId = getActiveStoreId()): Promise<LocalPinReco
 };
 
 export const staffLogin = async (storeId: string, pin: string): Promise<StaffLoginResult> => {
+    if (!isStaffPin(pin)) return { ok: false, error: 'PIN must be 4 digits' };
+    await recoverLocalBatch(storeId);
     const fail = (await kvStore.get<{ count: number; since: number }>(failKey(storeId))) ?? { count: 0, since: Date.now() };
     if (Date.now() - fail.since > 5 * 60_000) { fail.count = 0; fail.since = Date.now(); }
     if (fail.count >= 5) return { ok: false, error: 'Too many wrong PINs. Wait 5 minutes and try again.', locked: true };
 
-    const match = (await getPinRecords(storeId)).find(record => record.hash === pinHash(storeId, record.role, pin));
+    const isDefault = isLegacyDefaultPin(pin);
+    const match = (await getPinRecords(storeId)).find(record =>
+        (!isDefault || record.role === 'OWNER') && record.hash === pinHash(storeId, record.role, pin));
     if (!match) {
         fail.count += 1;
         await kvStore.set(failKey(storeId), fail);
         return { ok: false, error: 'Wrong PIN', attemptsLeft: Math.max(0, 5 - fail.count) };
     }
     await kvStore.remove(failKey(storeId));
-    return { ok: true, id: match.id, name: match.name, role: match.role, storeId };
+    return { ok: true, id: match.id, name: match.name, role: match.role, storeId, requiresPinChange: isDefault };
 };
 
 export const setStaffPin = async (ownerPin: string, role: StaffRole, newPin: string): Promise<void> => {
-    if (!/^\d{4,8}$/.test(newPin)) throw new Error('PIN must contain 4 to 8 digits');
+    if (!isStaffPin(ownerPin) || !isStaffPin(newPin)) throw new Error('PIN must be 4 digits');
+    if (isWeakPin(newPin)) throw new Error('Choose a less predictable PIN');
     const storeId = getActiveStoreId();
+    await recoverLocalBatch(storeId);
     const records = await getPinRecords(storeId);
     const owner = records.find(record => record.role === 'OWNER');
     if (!owner || owner.hash !== pinHash(storeId, 'OWNER', ownerPin)) throw new Error('Owner PIN is incorrect');
+    if (isLegacyDefaultPin(ownerPin) && role !== 'OWNER') throw new Error('Change the owner PIN first');
     if (records.some(record => record.role !== role && record.hash === pinHash(storeId, record.role, newPin))) {
         throw new Error('That PIN is already assigned to another role');
     }
-    const selected = records.find(record => record.role === role);
+    const updated = records.map(record => ({
+        ...record,
+        hash: record.role !== 'OWNER' && RETIRED_DEFAULT_PINS.some(pin => record.hash === pinHash(storeId, record.role, pin))
+            ? '' : record.hash,
+    }));
+    const selected = updated.find(record => record.role === role);
     if (selected) selected.hash = pinHash(storeId, role, newPin);
-    else records.push({ id: `local-${role.toLowerCase()}`, name: role.replace('_', ' '), role, hash: pinHash(storeId, role, newPin) });
-    await kvStore.set(key(KEYS.STAFF_PINS, storeId), records);
+    else updated.push({ id: `local-${role.toLowerCase()}`, name: role.replace('_', ' '), role, hash: pinHash(storeId, role, newPin) });
+    const pinKey = key(KEYS.STAFF_PINS, storeId);
+    const changes: Parameters<typeof commitLocalBatch>[1] = [{ key: pinKey, before: records, after: updated }];
+    if (storeId === 'sms' && role === 'OWNER') {
+        const registration = await kvStore.get<RegistrationData>('sms_registration');
+        if (registration) {
+            changes.push({ key: 'sms_registration', before: registration, after: { ...registration, ownerPinHash: hashPin(newPin) } });
+        }
+    }
+    await commitLocalBatch(storeId, changes);
 };
 
 // ─── Products ─────────────────────────────────────────────────────────────────

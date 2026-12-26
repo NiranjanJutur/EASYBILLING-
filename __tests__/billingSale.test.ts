@@ -1,10 +1,13 @@
 jest.unmock('../src/services/firebase/firestoreService');
-import { createSale, getTransactions } from '../src/services/firebase/firestoreService';
+import { addProduct, createSale, getTransactions, setStaffPin } from '../src/services/firebase/firestoreService';
 import { kvStore } from '../src/services/offline/kvStore';
+import { getCurrentStaff } from '../src/context/SessionContext';
+import type { StaffSession } from '../src/models/Staff';
 
 jest.mock('../src/config/env', () => ({ ENV: { DATA_MODE: 'LOCAL' } }));
 jest.mock('../src/services/offline/offlineData', () => ({}));
 jest.mock('../src/services/activeStoreId', () => ({ getActiveStoreId: () => 'sms' }));
+jest.mock('../src/context/SessionContext', () => ({ getCurrentStaff: jest.fn() }));
 jest.mock('../src/services/offline/kvStore', () => {
   const values = new Map<string, unknown>();
   return { kvStore: {
@@ -12,6 +15,20 @@ jest.mock('../src/services/offline/kvStore', () => {
     set: jest.fn(async (key: string, value: unknown) => { values.set(key, JSON.parse(JSON.stringify(value))); }),
     remove: jest.fn(async (key: string) => { values.delete(key); }),
   } };
+});
+
+const owner: StaffSession = { id: 'owner', name: 'Test owner', role: 'OWNER', storeId: 'sms', loginAt: 0 };
+beforeEach(() => jest.mocked(getCurrentStaff).mockReturnValue(owner));
+
+it.each([
+  null,
+  { ...owner, role: 'ACCOUNTANT' as const },
+  { ...owner, role: 'CASHIER' as const },
+  { ...owner, storeId: 'another-store' },
+])('blocks inventory and PIN writes without an owner for this store', async staff => {
+  jest.mocked(getCurrentStaff).mockReturnValue(staff);
+  await expect(addProduct({} as Parameters<typeof addProduct>[0])).rejects.toThrow('Your role');
+  await expect(setStaffPin('8391', 'CASHIER', '4817')).rejects.toThrow('Your role');
 });
 
 it('saves a fractional MRP sale with the same total and split credit', async () => {
@@ -29,6 +46,7 @@ it('saves a fractional MRP sale with the same total and split credit', async () 
   const stock = await kvStore.get<any[]>('sms_local:sms:products');
   const customers = await kvStore.get<any[]>('sms_local:sms:customers');
   expect(saved?.[0].grandTotal).toBe(result.grandTotal);
+  expect(saved?.[0].cashierId).toBe(owner.id);
   expect(stock?.[0].currentStock).toBe(8.75);
   expect(customers?.[0].totalOutstanding).toBe(50);
 });
