@@ -30,6 +30,15 @@ export async function recoverLocalBatch(storeId: string): Promise<void> {
   await serialize(storeId, () => replay(storeId));
 }
 
+export async function readLocalBatch(storeId: string, keys: string[]): Promise<unknown[]> {
+  let values: unknown[] = [];
+  await serialize(storeId, async () => {
+    await replay(storeId);
+    values = await Promise.all(keys.map(key => kvStore.get(key)));
+  });
+  return values;
+}
+
 export async function writeLocalValue(storeId: string, key: string, value: unknown): Promise<void> {
   await serialize(storeId, async () => {
     await replay(storeId);

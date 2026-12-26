@@ -6,7 +6,7 @@ import { kvStore } from '../offline/kvStore';
 import { getActiveStoreId } from '../activeStoreId';
 import { Product } from '../../models/Product';
 import { Customer } from '../../models/Customer';
-import { Transaction, TransactionItem } from '../../models/Transaction';
+import { isSale, salePaymentShare, Transaction, TransactionItem } from '../../models/Transaction';
 import type { StaffRole } from '../../models/Staff';
 import { isLegacyDefaultPin, isStaffPin, RETIRED_DEFAULT_PINS } from '../../models/Staff';
 import { hashPin, isWeakPin } from './registrationService';
@@ -114,13 +114,6 @@ const seedPromises = new Map<string, Promise<void>>();
 const initialTable = async <T>(storeId: string, name: string, seed: T[]): Promise<T[]> => {
     const stored = await kvStore.get<T[]>(key(name, storeId));
     if (Array.isArray(stored)) return stored;
-
-    // On-device Supabase caches are a better starting point than demo data.
-    const cached = await kvStore.get<{ data?: T[] }>(`sms_cache:${storeId}:${name}`);
-    if (Array.isArray(cached?.data)) {
-        await kvStore.set(key(name, storeId), cached.data);
-        return cached.data;
-    }
 
     // Keep data from earlier local-mode installs on the main store.
     const legacyKey = storeId === 'sms' ? legacyKeys[name] : undefined;
@@ -628,18 +621,16 @@ export const recordSupplierPayment = async (opts: {
 export const getDailySalesSummary = async (date?: string) => {
     const targetDate = date ?? today();
     const todays = (await getAll<Transaction>(KEYS.TRANSACTIONS)).filter(t =>
-        !t.isReturn && new Date(t.timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === targetDate,
+        isSale(t) && new Date(t.timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === targetDate,
     );
-    const part = (t: Transaction, key: 'cash' | 'upi' | 'card' | 'udhaar', type: string) =>
-        t.paymentType === type ? t.grandTotal : t.paymentType === 'SPLIT' ? Number(t.paymentSplit?.[key] ?? 0) : 0;
     return {
         total_transactions: todays.length,
         total_revenue: round2(todays.reduce((sum, t) => sum + t.grandTotal, 0)),
         total_gst: round2(todays.reduce((sum, t) => sum + t.totalGST, 0)),
-        cash_sales: round2(todays.reduce((sum, t) => sum + part(t, 'cash', 'CASH'), 0)),
-        upi_sales: round2(todays.reduce((sum, t) => sum + part(t, 'upi', 'UPI'), 0)),
-        card_sales: round2(todays.reduce((sum, t) => sum + part(t, 'card', 'CARD'), 0)),
-        udhaar_sales: round2(todays.reduce((sum, t) => sum + part(t, 'udhaar', 'UDHAAR'), 0)),
+        cash_sales: round2(todays.reduce((sum, t) => sum + salePaymentShare(t, 'cash'), 0)),
+        upi_sales: round2(todays.reduce((sum, t) => sum + salePaymentShare(t, 'upi'), 0)),
+        card_sales: round2(todays.reduce((sum, t) => sum + salePaymentShare(t, 'card'), 0)),
+        udhaar_sales: round2(todays.reduce((sum, t) => sum + salePaymentShare(t, 'udhaar'), 0)),
         e_invoice_count: todays.filter(t => t.irn).length,
         permit_count: todays.filter(t => t.ewayBillNo).length,
     };

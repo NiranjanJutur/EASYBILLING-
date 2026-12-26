@@ -21,6 +21,7 @@ import { uuid, shortCode, sha256 } from '../../utils/ids';
 import type { Product } from '../../models/Product';
 import type { Customer } from '../../models/Customer';
 import type { Transaction, TransactionItem } from '../../models/Transaction';
+import { isSale, salePaymentShare } from '../../models/Transaction';
 import type {
   Supplier, SupplierInput, Purchase, PurchaseItem, SupplierPayment, NewPurchase, NewPurchaseResult,
 } from '../../models/Supplier';
@@ -475,16 +476,14 @@ export const setStaffPin = async (ownerPin: string, role: StaffRole, newPin: str
 // ─── Daily summary ───────────────────────────────────────────────────────────
 
 const summarise = (txns: Transaction[]) => {
-  const part = (t: Transaction, key: 'cash' | 'upi' | 'card' | 'udhaar', type: string) =>
-    t.paymentType === type ? t.grandTotal : t.paymentType === 'SPLIT' ? Number(t.paymentSplit?.[key] ?? 0) : 0;
   return {
     total_transactions: txns.length,
     total_revenue: round2(txns.reduce((s, t) => s + t.grandTotal, 0)),
     total_gst: round2(txns.reduce((s, t) => s + t.totalGST, 0)),
-    cash_sales: round2(txns.reduce((s, t) => s + part(t, 'cash', 'CASH'), 0)),
-    upi_sales: round2(txns.reduce((s, t) => s + part(t, 'upi', 'UPI'), 0)),
-    card_sales: round2(txns.reduce((s, t) => s + part(t, 'card', 'CARD'), 0)),
-    udhaar_sales: round2(txns.reduce((s, t) => s + part(t, 'udhaar', 'UDHAAR'), 0)),
+    cash_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'cash'), 0)),
+    upi_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'upi'), 0)),
+    card_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'card'), 0)),
+    udhaar_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'udhaar'), 0)),
     e_invoice_count: txns.filter(t => t.irn).length,
     permit_count: txns.filter(t => t.ewayBillNo).length,
   };
@@ -505,7 +504,7 @@ export const getDailySalesSummary = async (date?: string) => {
     if (!isNetworkError(err)) throw err;
     reportOnline(false);
     const all = await getTransactions(500);
-    return summarise(all.filter(t => !t.isReturn && dateIST(t.timestamp) === day));
+    return summarise(all.filter(t => isSale(t) && dateIST(t.timestamp) === day));
   }
 };
 

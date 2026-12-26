@@ -3,6 +3,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { getTransactions } from '../../services/firebase/firestoreService';
+import { isSale, salePaymentShare } from '../../models/Transaction';
 import { useUdhaar } from '../../hooks/useUdhaar';
 import { formatCurrency } from '../../utils/billingUtils';
 import { Transaction } from '../../models/Transaction';
@@ -82,7 +83,7 @@ const AccountantDashboard = () => {
 
     useFocusEffect(
         useCallback(() => {
-            getTransactions(500).then(setTransactions).catch(() => { });
+            getTransactions(500).then(rows => setTransactions(rows.filter(isSale))).catch(() => { });
             refreshUdhaar();
         }, [refreshUdhaar])
     );
@@ -101,10 +102,10 @@ const AccountantDashboard = () => {
     const totalRevenue = filtered.reduce((s, t) => s + t.grandTotal, 0);
     const totalGST = filtered.reduce((s, t) => s + t.totalGST, 0);
     const totalProfit = totalRevenue * 0.18; // estimated margin
-    const cash = filtered.filter(t => t.paymentType === 'CASH').reduce((s, t) => s + t.grandTotal, 0);
-    const upi = filtered.filter(t => t.paymentType === 'UPI').reduce((s, t) => s + t.grandTotal, 0);
-    const card = filtered.filter(t => t.paymentType === 'CARD').reduce((s, t) => s + t.grandTotal, 0);
-    const udhaar = filtered.filter(t => t.paymentType === 'UDHAAR').reduce((s, t) => s + t.grandTotal, 0);
+    const cash = filtered.reduce((s, t) => s + salePaymentShare(t, 'cash'), 0);
+    const upi = filtered.reduce((s, t) => s + salePaymentShare(t, 'upi'), 0);
+    const card = filtered.reduce((s, t) => s + salePaymentShare(t, 'card'), 0);
+    const udhaar = filtered.reduce((s, t) => s + salePaymentShare(t, 'udhaar'), 0);
 
     // Bar chart data
     const getBarData = () => {

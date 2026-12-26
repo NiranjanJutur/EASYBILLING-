@@ -33,6 +33,7 @@ import NewPurchaseScreen    from '../screens/purchases/NewPurchaseScreen';
 import PurchaseDetailScreen from '../screens/purchases/PurchaseDetailScreen';
 import SuppliersListScreen  from '../screens/purchases/SuppliersListScreen';
 import StaffPinsScreen      from '../screens/owner/StaffPinsScreen';
+import ShopBackupScreen    from '../screens/owner/ShopBackupScreen';
 import DesktopSidebar from './DesktopSidebar';
 
 const Stack = createNativeStackNavigator();
@@ -216,7 +217,10 @@ const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; 
       <Stack.Screen name="NewPurchase"    component={NewPurchaseScreen}     options={{ headerShown: false }} />
       <Stack.Screen name="PurchaseDetail" component={PurchaseDetailScreen}  options={{ headerShown: false }} />
       <Stack.Screen name="SuppliersList"  component={SuppliersListScreen}   options={{ headerShown: false }} />
-      <Stack.Screen name="StaffPins"      component={StaffPinsScreen}       options={{ headerShown: false }} />
+      {role === ROLES.OWNER && <>
+        <Stack.Screen name="StaffPins" component={StaffPinsScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="ShopBackup" component={ShopBackupScreen} options={{ headerShown: true, title: 'Shop backup' }} />
+      </>}
     </Stack.Navigator>
   </NavigationContainer>
 );

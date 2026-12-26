@@ -3,6 +3,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { COLORS, SPACING, RADIUS, FONT_SIZE, FONT_WEIGHT } from '../../config/theme';
 import { getTransactions } from '../../services/firebase/firestoreService';
+import { isSale, salePaymentShare } from '../../models/Transaction';
 import { useUdhaar } from '../../hooks/useUdhaar';
 import { formatCurrency } from '../../utils/billingUtils';
 import { Transaction } from '../../models/Transaction';
@@ -49,7 +50,7 @@ const OwnerDashboard = () => {
 
     useFocusEffect(
         useCallback(() => {
-            getTransactions(200).then(setTransactions).catch(() => { });
+            getTransactions(200).then(rows => setTransactions(rows.filter(isSale))).catch(() => { });
             refreshUdhaar();
         }, [refreshUdhaar])
     );
@@ -77,9 +78,9 @@ const OwnerDashboard = () => {
 
     const todaySales = filtered.reduce((s, t) => s + t.grandTotal, 0);
     const todayGST = filtered.reduce((s, t) => s + t.totalGST, 0);
-    const cashTotal = filtered.filter(t => t.paymentType === 'CASH').reduce((s, t) => s + t.grandTotal, 0);
-    const upiTotal = filtered.filter(t => t.paymentType === 'UPI').reduce((s, t) => s + t.grandTotal, 0);
-    const udhaarToday = filtered.filter(t => t.paymentType === 'UDHAAR').reduce((s, t) => s + t.grandTotal, 0);
+    const cashTotal = filtered.reduce((s, t) => s + salePaymentShare(t, 'cash'), 0);
+    const upiTotal = filtered.reduce((s, t) => s + salePaymentShare(t, 'upi'), 0);
+    const udhaarToday = filtered.reduce((s, t) => s + salePaymentShare(t, 'udhaar'), 0);
 
     // Build bar chart data
     const getChartData = () => {

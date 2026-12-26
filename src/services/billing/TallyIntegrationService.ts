@@ -5,15 +5,15 @@
  * and provides placeholders for E-Invoice / E-Way Bill (Permit) integration.
  */
 
-import { Transaction } from '../../models/Transaction';
-import { STORE_INFO } from '../../config/constants';
+import { isSale, Transaction } from '../../models/Transaction';
+
+const xmlText = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * Generates a Tally-compliant XML for a batch of transactions.
  * Uses the simplified "Sales Voucher" format for TallyPrime / Tally.ERP 9.
  */
-export const generateTallyXML = (transactions: Transaction[]): string => {
-  const store = STORE_INFO;
+export const generateTallyXML = (transactions: Transaction[], storeName: string): string => {
 
   let xml = `<?xml version="1.0"?>
 <ENVELOPE>
@@ -25,22 +25,30 @@ export const generateTallyXML = (transactions: Transaction[]): string => {
       <REQUESTDESC>
         <REPORTNAME>All Masters</REPORTNAME>
         <STATICVARIABLES>
-          <SVCURRENTCOMPANY>${store.name}</SVCURRENTCOMPANY>
+          <SVCURRENTCOMPANY>${xmlText(storeName)}</SVCURRENTCOMPANY>
         </STATICVARIABLES>
       </REQUESTDESC>
       <REQUESTDATA>
 `;
 
-  transactions.forEach(t => {
+  transactions.filter(isSale).forEach(t => {
     const date = t.timestamp.split('T')[0].replace(/-/g, '');
-    const partyName = t.customerName || 'Cash';
+    const partyName = xmlText(t.customerName || 'Cash');
+    const billNo = xmlText(t.billNo);
+    const lineTotal = t.items.reduce((sum, item) => sum + item.total, 0);
+    const gstPaise = Math.round(t.totalGST * 100);
+    const taxablePaise = Math.round(lineTotal * 100) - gstPaise;
+    const roundingPaise = Math.round(t.grandTotal * 100) - taxablePaise - gstPaise;
+    if (![gstPaise, taxablePaise, roundingPaise].every(Number.isSafeInteger) || taxablePaise < 0) {
+      throw new Error(`Invalid totals on bill ${t.billNo}`);
+    }
     
     xml += `
         <TALLYMESSAGE xmlns:UDF="TallyUDF">
           <VOUCHER VCHTYPE="Sales" ACTION="Create" OBJVIEW="Accounting Voucher View">
             <DATE>${date}</DATE>
             <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
-            <VOUCHERNUMBER>${t.billNo}</VOUCHERNUMBER>
+            <VOUCHERNUMBER>${billNo}</VOUCHERNUMBER>
             <PARTYLEDGERNAME>${partyName}</PARTYLEDGERNAME>
             <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>
             <ALLLEDGERENTRIES.LIST>
@@ -51,17 +59,23 @@ export const generateTallyXML = (transactions: Transaction[]): string => {
             <ALLLEDGERENTRIES.LIST>
               <LEDGERNAME>Sales Account</LEDGERNAME>
               <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
-              <AMOUNT>-${t.subtotal.toFixed(2)}</AMOUNT>
+              <AMOUNT>${(-taxablePaise / 100).toFixed(2)}</AMOUNT>
             </ALLLEDGERENTRIES.LIST>
             ${t.totalGST > 0 ? `
             <ALLLEDGERENTRIES.LIST>
               <LEDGERNAME>GST Output</LEDGERNAME>
               <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
-              <AMOUNT>-${t.totalGST.toFixed(2)}</AMOUNT>
+              <AMOUNT>${(-gstPaise / 100).toFixed(2)}</AMOUNT>
             </ALLLEDGERENTRIES.LIST>` : ''}
-            <NARRATION>IRN: ${t.irn || 'N/A'}${t.ewayBillNo ? ` | E-Way Bill: ${t.ewayBillNo}` : ''}</NARRATION>
-            <EINVOICEACKNO>${t.billNo}</EINVOICEACKNO>
-            <IRN>${t.irn || ''}</IRN>
+            ${roundingPaise === 0 ? '' : `
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Round Off</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>${roundingPaise > 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>
+              <AMOUNT>${(-roundingPaise / 100).toFixed(2)}</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>`}
+            <NARRATION>${xmlText(`IRN: ${t.irn || 'N/A'}${t.ewayBillNo ? ` | E-Way Bill: ${t.ewayBillNo}` : ''}`)}</NARRATION>
+            <EINVOICEACKNO>${billNo}</EINVOICEACKNO>
+            <IRN>${xmlText(t.irn || '')}</IRN>
           </VOUCHER>
         </TALLYMESSAGE>`;
   });

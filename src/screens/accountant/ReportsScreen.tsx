@@ -4,8 +4,11 @@ import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { getTransactions, getCustomers } from '../../services/firebase/firestoreService';
 import { formatCurrency } from '../../utils/billingUtils';
 import { Customer, CustomerType } from '../../models/Customer';
-import { Transaction } from '../../models/Transaction';
+import { isSale, salePaymentShare, Transaction } from '../../models/Transaction';
 import { generateTallyXML } from '../../services/billing/TallyIntegrationService';
+import { useStore } from '../../context/StoreContext';
+
+const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type RangeKey = 'Today' | '7 Days' | '1 Month' | '3 Months' | '6 Months' | '1 Year';
@@ -36,14 +39,15 @@ const buildHtml = (
     rangeKey: RangeKey,
     cutoff: Date,
     scopeLabel: string,
+    storeName: string,
 ) => {
     const now = new Date();
     const totalRevenue = txns.reduce((s, t) => s + t.grandTotal, 0);
     const totalGST = txns.reduce((s, t) => s + t.totalGST, 0);
-    const cash = txns.filter(t => t.paymentType === 'CASH').reduce((s, t) => s + t.grandTotal, 0);
-    const upi = txns.filter(t => t.paymentType === 'UPI').reduce((s, t) => s + t.grandTotal, 0);
-    const card = txns.filter(t => t.paymentType === 'CARD').reduce((s, t) => s + t.grandTotal, 0);
-    const udhaar = txns.filter(t => t.paymentType === 'UDHAAR').reduce((s, t) => s + t.grandTotal, 0);
+    const cash = txns.reduce((s, t) => s + salePaymentShare(t, 'cash'), 0);
+    const upi = txns.reduce((s, t) => s + salePaymentShare(t, 'upi'), 0);
+    const card = txns.reduce((s, t) => s + salePaymentShare(t, 'card'), 0);
+    const udhaar = txns.reduce((s, t) => s + salePaymentShare(t, 'udhaar'), 0);
     const customerMap: Record<string, Customer> = {};
     allCustomers.forEach(c => { customerMap[c.id] = c; });
     const debtors = allCustomers.filter(c => c.totalOutstanding > 0).sort((a, b) => b.totalOutstanding - a.totalOutstanding);
@@ -53,7 +57,7 @@ const buildHtml = (
 <html>
 <head>
 <meta charset="utf-8">
-<title>Demo Store — ${scopeLabel} Report</title>
+<title>${escapeHtml(storeName)} — ${escapeHtml(scopeLabel)} Report</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; background: #fff; padding: 32px; }
@@ -85,12 +89,12 @@ const buildHtml = (
 <body>
 <div class="header">
   <div>
-    <div class="store-name">🏪 Demo Store</div>
+    <div class="store-name">${escapeHtml(storeName)}</div>
     <div class="store-sub">Financial Summary Report</div>
   </div>
   <div class="report-meta">
     <div class="period-badge">Period: ${rangeKey}</div>
-    <br><div class="scope-badge">Scope: ${scopeLabel}</div>
+    <br><div class="scope-badge">Scope: ${escapeHtml(scopeLabel)}</div>
     <div style="margin-top:6px">${cutoff.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })} → ${now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
     <div>Generated: ${now.toLocaleString('en-IN')}</div>
   </div>
@@ -119,10 +123,10 @@ const buildHtml = (
 ${txns.map(t => {
         const cust = t.customerId ? customerMap[t.customerId] : null;
         return `<tr>
-  <td><b>${t.billNo}</b></td>
-  <td>${cust ? cust.name : '—'}</td>
+  <td><b>${escapeHtml(t.billNo)}</b></td>
+  <td>${cust ? escapeHtml(cust.name) : '—'}</td>
   <td>${new Date(t.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} ${new Date(t.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</td>
-  <td>${t.items.map(i => `${i.name} ×${i.qty}`).join(', ')}</td>
+  <td>${t.items.map(i => `${escapeHtml(i.name)} ×${i.qty}`).join(', ')}</td>
   <td><span class="tag" style="background:${t.paymentType === 'CASH' ? '#27ae6022' : t.paymentType === 'UPI' ? '#667eea22' : t.paymentType === 'UDHAAR' ? '#e74c3c22' : '#2980b922'}; color:${t.paymentType === 'CASH' ? '#27ae60' : t.paymentType === 'UPI' ? '#667eea' : t.paymentType === 'UDHAAR' ? '#e74c3c' : '#2980b9'}">${t.paymentType}</span></td>
   <td class="amt">₹${t.subtotal.toFixed(2)}</td>
   <td class="amt">₹${t.totalGST.toFixed(2)}</td>
@@ -139,7 +143,7 @@ ${debtors.length > 0 ? `
 <thead><tr><th>#</th><th>Customer</th><th>Phone</th><th>Type</th><th class="amt">Outstanding</th><th class="amt">Credit Limit</th></tr></thead>
 <tbody>
 ${debtors.map((c, i) => `<tr>
-  <td>${i + 1}</td><td><b>${c.name}</b></td><td>${c.phone}</td><td>${c.type.replace('_', ' ')}</td>
+  <td>${i + 1}</td><td><b>${escapeHtml(c.name)}</b></td><td>${escapeHtml(c.phone)}</td><td>${escapeHtml(c.type.replace('_', ' '))}</td>
   <td class="amt" style="color:#e74c3c"><b>₹${c.totalOutstanding.toFixed(2)}</b></td>
   <td class="amt">₹${c.creditLimit.toFixed(2)}</td>
 </tr>`).join('')}
@@ -152,6 +156,7 @@ ${debtors.map((c, i) => `<tr>
 
 // ─── Main Component ────────────────────────────────────────────────────────────
 const ReportsScreen = () => {
+    const { activeStore } = useStore();
     const [selectedRange, setSelectedRange] = useState<RangeKey>('1 Month');
     const [scope, setScope] = useState<ScopeType>('all');
     const [customers, setCustomers] = useState<Customer[]>([]);
@@ -187,7 +192,7 @@ const ReportsScreen = () => {
             const days = RANGES.find(r => r.key === selectedRange)?.days || 30;
             const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
 
-            let txns = allTxns.filter(t => new Date(t.timestamp) >= cutoff);
+            let txns = allTxns.filter(t => isSale(t) && new Date(t.timestamp) >= cutoff);
 
             if (scope === 'customer' && selectedCustomer) {
                 txns = txns.filter(t => t.customerId === selectedCustomer.id);
@@ -196,7 +201,7 @@ const ReportsScreen = () => {
                 txns = txns.filter(t => t.customerId && catIds.has(t.customerId));
             }
 
-            const html = buildHtml(txns, allCustomers, selectedRange, cutoff, getScopeLabel());
+            const html = buildHtml(txns, allCustomers, selectedRange, cutoff, getScopeLabel(), activeStore.name);
             const win = window.open('', '_blank');
             if (win) { win.document.write(html); win.document.close(); setTimeout(() => win.print(), 500); }
         } catch { Alert.alert('Error', 'Failed to generate report'); }
@@ -211,12 +216,12 @@ const ReportsScreen = () => {
             const days = RANGES.find(r => r.key === selectedRange)?.days || 30;
             const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
 
-            let txns = allTxns.filter(t => new Date(t.timestamp) >= cutoff);
+            let txns = allTxns.filter(t => isSale(t) && new Date(t.timestamp) >= cutoff);
             if (scope === 'customer' && selectedCustomer) {
                 txns = txns.filter(t => t.customerId === selectedCustomer.id);
             }
 
-            const xml = generateTallyXML(txns);
+            const xml = generateTallyXML(txns, activeStore.name);
             const blob = new Blob([xml], { type: 'text/xml' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');

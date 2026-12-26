@@ -2,10 +2,11 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity,
-    RefreshControl, useWindowDimensions,
+    Alert, RefreshControl, useWindowDimensions,
 } from 'react-native';
 import { COLORS, SPACING, RADIUS, FONT_SIZE, FONT_WEIGHT } from '../../config/theme';
-import { getDailySalesSummary, getTransactions, getLowStockProducts } from '../../services/firebase/firestoreService';
+import { DATA_MODE, getDailySalesSummary, getTransactions, getLowStockProducts } from '../../services/firebase/firestoreService';
+import { isSale } from '../../models/Transaction';
 import { useUdhaar } from '../../hooks/useUdhaar';
 import { useVoice } from '../../hooks/useVoice';
 import { formatCurrency } from '../../utils/billingUtils';
@@ -160,7 +161,8 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
 
             // Recent transactions
             const txns = await getTransactions(20);
-            const todayTxns = txns.filter(tx => tx.timestamp?.startsWith(istDate));
+            const todayTxns = txns.filter(tx => isSale(tx)
+                && new Date(tx.timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === istDate);
             setRecentTransactions(todayTxns.slice(0, 8));
 
             // Compliance stats — calculate from transactions as fallback
@@ -319,10 +321,9 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                         />
                     )}
                     <QuickAction
-                        icon="🤖" label="Personal AI"
+                        icon="🤖" label="Personal AI (internet)"
                         onPress={() => setShowAIAssistant(true)}
                         accent="#F39C12"
-                        badge="ACTIVE"
                     />
                     <QuickAction
                         icon="📋" label="Bills History"
@@ -332,6 +333,9 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                         icon="UPI" label="UPI QR"
                         onPress={() => setShowUpiQr(true)}
                     />
+                    {isOwner && <QuickAction icon="🔑" label="Staff PINs" onPress={() => navigation.navigate('StaffPins')} />}
+                    {isOwner && DATA_MODE === 'LOCAL' &&
+                        <QuickAction icon="💾" label="Shop backup" onPress={() => navigation.navigate('ShopBackup')} />}
 
                 </View>
             </View>
@@ -403,7 +407,7 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
             <UpiQrModal
                 visible={showUpiQr}
                 onClose={() => setShowUpiQr(false)}
-                storeName={activeStore?.name || 'Demo Store'}
+                storeName={activeStore.name}
                 defaultUpiId={activeStore?.upiId || ''}
             />
         </ScrollView>

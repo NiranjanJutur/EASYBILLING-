@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { getTransactions } from '../../services/firebase/firestoreService';
-import { Transaction } from '../../models/Transaction';
+import { isSale, Transaction } from '../../models/Transaction';
 import { formatCurrency } from '../../utils/billingUtils';
 import { useStore } from '../../context/StoreContext';
 import { generateGSTBillPDF } from '../../services/pdf/pdfService';
@@ -21,6 +21,7 @@ const PAYMENT_COLORS: Record<string, string> = {
 const BillReceiptModal = ({
     bill, onClose, onShare, onPdf, pdfLoading,
 }: { bill: Transaction | null; onClose: () => void; onShare: () => void; onPdf: () => void; pdfLoading: boolean }) => {
+    const { activeStore } = useStore();
     if (!bill) return null;
     const paidColor = PAYMENT_COLORS[bill.paymentType] || COLORS.TEXT_DIM;
     return (
@@ -29,8 +30,8 @@ const BillReceiptModal = ({
                 <View style={receipt.sheet}>
                     {/* Receipt header */}
                     <View style={receipt.storeHeader}>
-                        <Text style={receipt.storeName}>🏪 Demo Store</Text>
-                        <Text style={receipt.storeAddr}>Your trusted neighborhood store</Text>
+                        <Text style={receipt.storeName}>{activeStore.name}</Text>
+                        {activeStore.address ? <Text style={receipt.storeAddr}>{activeStore.address}</Text> : null}
                         <View style={receipt.divider} />
                         <Text style={receipt.billNoText}>{bill.billNo}</Text>
                         <Text style={receipt.dateText}>
@@ -170,7 +171,7 @@ const BillsHistoryScreen = () => {
     const [pdfLoading, setPdfLoading] = useState(false);
 
     const load = useCallback(async () => {
-        const txns = await getTransactions(500);
+        const txns = (await getTransactions(500)).filter(isSale);
         setAllBills(txns);
         setLoading(false);
     }, []);
