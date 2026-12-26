@@ -72,8 +72,8 @@ const ORDER_TYPES: { key: OrderType; label: string }[] = [
   { key: 'wholesale', label: 'Wholesale' },
 ];
 
-const lineGST = (price: number, qty: number, gst: number) => round2((price * qty * gst) / 100);
-const lineTotal = (price: number, qty: number, gst: number) => round2(price * qty + lineGST(price, qty, gst));
+const lineGST = (price: number, qty: number, gst: number) => price * qty - price * qty / (1 + gst / 100);
+const lineTotal = (price: number, qty: number, _gst: number) => price * qty;
 
 /** Hook to get current window width, responsive to resizing */
 function useWindowWidth() {
@@ -97,6 +97,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   const [products, setProducts]               = useState<Product[]>([]);
   const [customers, setCustomers]             = useState<Customer[]>([]);
   const [cart, setCart]                        = useState<CartItem[]>([]);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [search, setSearch]                   = useState('');
   const [payment, setPayment]                 = useState<PaymentType>('CASH');
   const [orderType, setOrderType]             = useState<OrderType>('in_store');
@@ -202,17 +203,14 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     const val = parseFloat(discountText) || 0;
     if (val <= 0) return 0;
     const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
-    const gst = cart.reduce((s, i) => s + i.gstAmount, 0);
-    const raw = sub + gst;
+    const raw = sub;
     if (discountIsPercent) return round2(Math.min(raw, (raw * val) / 100));
     return round2(Math.min(raw, val));
   }, [cart, discountText, discountIsPercent]);
 
   const totals = useMemo(() => {
-    const subtotal   = round2(cart.reduce((s, i) => s + i.price * i.qty, 0));
-    const totalGST   = round2(cart.reduce((s, i) => s + i.gstAmount, 0));
-    const grandTotal = round2(Math.max(0, subtotal + totalGST - discountAmount));
-    return { subtotal, totalGST, grandTotal };
+    const result = computeTax(cart, { discountRupees: discountAmount });
+    return { subtotal: result.subtotalBeforeDiscount, totalGST: result.totalTax, grandTotal: result.grandTotal, roundOff: result.roundOff };
   }, [cart, discountAmount]);
 
   // ── Cart operations ────────────────────────────────────────────────────────
@@ -260,6 +258,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   }, [products, addToCart]);
 
   const updateQty = useCallback((productId: string, delta: number) => {
+    setQuantityDrafts(prev => { const next = { ...prev }; delete next[productId]; return next; });
     setCart(prev =>
       prev
         .map(item => {
@@ -277,7 +276,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   }, []);
 
   const clearCart = useCallback(() => {
-    setCart([]); setSearch(''); setDiscountText(''); setSelectedCustomer(null);
+    setCart([]); setQuantityDrafts({}); setSearch(''); setDiscountText(''); setSelectedCustomer(null);
     setPayment('CASH'); setOrderType('in_store');
     setSplitText({ cash: '', upi: '', card: '', udhaar: '' });
   }, []);
@@ -285,6 +284,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   // ── Checkout ───────────────────────────────────────────────────────────────
   const handleCheckout = useCallback(async () => {
     if (cart.length === 0) { Alert.alert('Empty cart', 'Add items to the cart first.'); return; }
+    if (cart.some(item => quantityDrafts[item.productId] !== undefined && (!Number.isFinite(Number(quantityDrafts[item.productId])) || Number(quantityDrafts[item.productId]) <= 0))) { Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.'); return; }
     const invoiceTax = computeTax(cart, {
       discountRupees: discountAmount,
       storeGstin: activeStore.gstin,
@@ -330,7 +330,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     } finally {
       setLoading(false);
     }
-  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName, activeStore.gstin]);
+  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName, activeStore.gstin, quantityDrafts]);
 
   /** Build a consistent InvoiceData object from current receipt state */
   const buildInvoiceData = useCallback((): InvoiceData | null => {
@@ -463,7 +463,17 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, -1)}>
           <Text style={styles.qtyBtnText}>−</Text>
         </TouchableOpacity>
-        <Text style={styles.qtyNum}>{item.qty}</Text>
+        <TextInput
+          style={styles.qtyNum}
+          keyboardType="decimal-pad"
+          accessibilityLabel={`Quantity for ${item.name}`}
+          value={quantityDrafts[item.productId] ?? String(item.qty)}
+          onChangeText={value => {
+            setQuantityDrafts(prev => ({ ...prev, [item.productId]: value }));
+            const qty = Number(value);
+            if (value.trim() && Number.isFinite(qty) && qty > 0) setCart(prev => prev.map(line => line.productId === item.productId ? { ...line, qty, gstAmount: lineGST(line.price, qty, line.gst), total: lineTotal(line.price, qty, line.gst) } : line));
+          }}
+        />
         <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, 1)}>
           <Text style={styles.qtyBtnText}>+</Text>
         </TouchableOpacity>
@@ -623,7 +633,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
               </View>
               {totals.totalGST > 0 && (
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>GST</Text>
+                  <Text style={styles.totalLabel}>GST included</Text>
                   <Text style={styles.totalValue}>₹{totals.totalGST.toFixed(2)}</Text>
                 </View>
               )}
@@ -633,6 +643,10 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
                   <Text style={[styles.totalValue, { color: '#e03131' }]}>−₹{discountAmount.toFixed(2)}</Text>
                 </View>
               )}
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Round-off</Text>
+                <Text style={styles.totalValue}>{totals.roundOff >= 0 ? '+' : ''}₹{totals.roundOff.toFixed(2)}</Text>
+              </View>
               <View style={[styles.totalRow, styles.grandRow]}>
                 <Text style={styles.grandLabel}>Total</Text>
                 <Text style={styles.grandValue}>₹{totals.grandTotal.toFixed(2)}</Text>

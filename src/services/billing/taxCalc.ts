@@ -165,7 +165,12 @@ export function computeTax(
     };
   }
 
-  // 1. Subtotal before discount
+  for (const item of items) {
+    if (!Number.isFinite(item.qty) || item.qty <= 0) throw new Error('Quantity must be more than 0');
+    if (!Number.isFinite(item.price) || item.price < 0) throw new Error('Price cannot be negative');
+    if (!Number.isFinite(item.gst) || item.gst < 0) throw new Error('Invalid GST rate');
+  }
+  // Prices include GST; calculate the gross amount before discounts.
   const subtotalBeforeDiscount = r2(items.reduce((s, i) => s + i.price * i.qty, 0));
 
   // 2. Discount amount
@@ -186,9 +191,9 @@ export function computeTax(
 
   // 5. Compute per-line values (discount applied before tax)
   const lines: ComputedLineItem[] = items.map(item => {
-    const taxableAmount = r2(item.price * item.qty * discountFactor);
-    const gstAmount     = r2(taxableAmount * item.gst / 100);
-    const total         = r2(taxableAmount + gstAmount);
+    const total = item.price * item.qty * discountFactor;
+    const taxableAmount = total / (1 + item.gst / 100);
+    const gstAmount = total - taxableAmount;
     return {
       productId: item.productId,
       name: item.name,
@@ -208,16 +213,16 @@ export function computeTax(
   for (const line of lines) {
     const existing = slabMap.get(line.gst) ?? { taxable: 0, tax: 0 };
     slabMap.set(line.gst, {
-      taxable: r2(existing.taxable + line.taxableAmount),
-      tax:     r2(existing.tax     + line.gstAmount),
+      taxable: existing.taxable + line.taxableAmount,
+      tax:     existing.tax + line.gstAmount,
     });
   }
 
   const slabs: TaxSlabRow[] = [...slabMap.entries()]
     .sort(([a], [b]) => a - b)
     .map(([rate, { taxable, tax }]) => {
-      const cgst = igstMode ? 0 : r2(tax / 2);
-      const sgst = igstMode ? 0 : r2(tax - cgst);
+      const cgst = igstMode ? 0 : tax / 2;
+      const sgst = igstMode ? 0 : tax / 2;
       return {
         rate,
         taxableValue: taxable,
@@ -228,10 +233,10 @@ export function computeTax(
     });
 
   // 7. Totals
-  const taxableValue = r2(lines.reduce((s, l) => s + l.taxableAmount, 0));
-  const totalTax     = r2(lines.reduce((s, l) => s + l.gstAmount,     0));
-  const totalCGST    = igstMode ? 0 : r2(totalTax / 2);
-  const totalSGST    = igstMode ? 0 : r2(totalTax - totalCGST);
+  const taxableValue = lines.reduce((s, l) => s + l.taxableAmount, 0);
+  const totalTax     = lines.reduce((s, l) => s + l.gstAmount, 0);
+  const totalCGST    = igstMode ? 0 : totalTax / 2;
+  const totalSGST    = igstMode ? 0 : totalTax / 2;
   const totalIGST    = igstMode ? totalTax : 0;
 
   const grandTotalExact = r2(taxableValue + totalTax);

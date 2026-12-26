@@ -11,6 +11,7 @@ import * as OfflineData from '../offline/offlineData';
 import * as LocalService from '../local/localDataService';
 import { ENV } from '../../config/env';
 import { PIN_MAP } from '../../config/constants';
+import { computeTax } from '../billing/taxCalc';
 import type { SaleInput, SaleResult, PurchaseFilter } from '../database/supabaseDataService';
 import type { TransactionItem } from '../../models/Transaction';
 import type { StaffRole } from '../../models/Staff';
@@ -72,15 +73,12 @@ export const getCustomerTransactions = DATA_MODE === 'SUPABASE' ? OfflineData.ge
 // Supabase: atomic cloud call or offline queue with provisional bill number.
 // LOCAL: best-effort steps on the device.
 const localSale = async (input: SaleInput): Promise<SaleResult> => {
-  const items: TransactionItem[] = input.items.map(i => {
-    const line = Math.round(i.price * i.qty * 100) / 100;
-    const gstAmount = Math.round(line * i.gst) / 100;
-    return { ...i, gstAmount, total: line + gstAmount };
-  });
-  const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
-  const totalGST = items.reduce((s, i) => s + i.gstAmount, 0);
-  const discount = input.discount ?? 0;
-  const grandTotal = Math.round((subtotal + totalGST - discount) * 100) / 100;
+  const tax = computeTax(input.items, { discountRupees: input.discount });
+  const items: TransactionItem[] = tax.lines.map(i => ({ ...i }));
+  const subtotal = tax.subtotalBeforeDiscount;
+  const totalGST = tax.totalTax;
+  const discount = tax.discountAmount;
+  const grandTotal = tax.grandTotal;
   const udhaar = input.paymentType === 'UDHAAR' ? grandTotal
     : input.paymentType === 'SPLIT' ? input.paymentSplit?.udhaar ?? 0 : 0;
   if (udhaar > 0 && !input.customerId) throw new Error('Choose a customer to give Udhaar');
@@ -118,7 +116,9 @@ const localSale = async (input: SaleInput): Promise<SaleResult> => {
   };
 };
 
-export const createSale = DATA_MODE === 'SUPABASE' ? OfflineData.createSale : localSale;
+export const createSale = DATA_MODE === 'SUPABASE'
+  ? async (_input: SaleInput): Promise<SaleResult> => { throw new Error('Synced billing is unavailable until the GST-inclusive database update is installed.'); }
+  : localSale;
 
 // Re-export types so screens don't need to know about the offline layer.
 export type { SaleInput, SaleResult, PurchaseFilter };
