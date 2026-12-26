@@ -16,6 +16,7 @@ import {
   getOutbox, discardOp, type OutboxOp,
 } from './offlineStore';
 import { kvStore } from './kvStore';
+import { computeTax, validateSplitPayment } from '../billing/taxCalc';
 import { uuid, shortCode, sha256 } from '../../utils/ids';
 import type { Product } from '../../models/Product';
 import type { Customer } from '../../models/Customer';
@@ -352,16 +353,12 @@ export const updateTransaction = (id: string, patch: Partial<Transaction>) => on
 
 /** Works out a bill on the device exactly like the create_sale database function. */
 const provisionalSale = async (input: SaleInput, id: string): Promise<SaleResult> => {
-  const items: TransactionItem[] = input.items.map(i => {
-    const price = round2(i.price);
-    const line = round2(price * i.qty);
-    const gstAmount = round2((line * i.gst) / 100);
-    return { productId: i.productId, name: i.name, qty: i.qty, unit: i.unit, price, gst: i.gst, gstAmount, total: round2(line + gstAmount) };
-  });
-  const subtotal = round2(items.reduce((s, i) => s + round2(i.price * i.qty), 0));
-  const totalGST = round2(items.reduce((s, i) => s + i.gstAmount, 0));
-  const discount = round2(Math.max(0, input.discount ?? 0));
-  const grandTotal = round2(subtotal + totalGST - discount);
+  const tax = computeTax(input.items, { discountRupees: input.discount });
+  const items: TransactionItem[] = tax.lines.map(line => ({ ...line }));
+  const subtotal = tax.subtotalBeforeDiscount;
+  const totalGST = tax.totalTax;
+  const discount = tax.discountAmount;
+  const grandTotal = tax.grandTotal;
   const udhaarAdded = input.paymentType === 'UDHAAR' ? grandTotal
     : input.paymentType === 'SPLIT' ? round2(input.paymentSplit?.udhaar ?? 0) : 0;
   const customer = input.customerId ? (await getCustomers()).find(c => c.id === input.customerId) : undefined;
@@ -387,8 +384,7 @@ const validateSale = (input: SaleInput, grandTotal: number) => {
   if (input.paymentType === 'UDHAAR' && !input.customerId) throw new Error('Choose a customer to give Udhaar');
   if (input.paymentType === 'SPLIT') {
     const s = input.paymentSplit ?? { cash: 0, upi: 0, card: 0, udhaar: 0 };
-    const sum = round2(s.cash + s.upi + s.card + s.udhaar);
-    if (Math.abs(sum - grandTotal) > 0.5) throw new Error(`Split amounts (₹${sum}) must add up to the bill total (₹${grandTotal})`);
+    validateSplitPayment(grandTotal, s);
     if (s.udhaar > 0 && !input.customerId) throw new Error('Choose a customer to give Udhaar');
   }
 };

@@ -4,7 +4,7 @@
  * Run: npx jest __tests__/taxCalc.test.ts
  */
 
-import { computeTax, amountInWords, isInterState, gstinStateCode, invoiceMatchesCharge } from '../src/services/billing/taxCalc';
+import { computeTax, amountInWords, isInterState, gstinStateCode, invoiceMatchesCharge, validateSplitPayment } from '../src/services/billing/taxCalc';
 
 it('rejects a bill when the invoice and checkout amounts differ', () => {
   expect(invoiceMatchesCharge(107, 107)).toBe(true);
@@ -24,6 +24,34 @@ const item = (
   productId = name,
   hsn = '',
 ) => ({ productId, name, price, qty, gst, unit: 'pcs', hsn });
+
+describe('inclusive MRP billing', () => {
+  it('charges 1.250 kg at ₹100/kg without adding GST', () => {
+    const bill = computeTax([item('Rice', 100, 1.25, 5)]);
+    expect(bill.grandTotalExact).toBe(125);
+    expect(bill.grandTotal).toBe(125);
+    expect(bill.totalTax).toBeCloseTo(125 - 125 / 1.05);
+  });
+  it('extracts mixed 5% and 18% tax and discounts before splitting', () => {
+    const bill = computeTax([item('A', 100, 1, 5), item('B', 100, 1, 18)], { discountRupees: 10 });
+    expect(bill.grandTotal).toBe(190);
+    expect(bill.totalTax).toBeCloseTo((95 - 95 / 1.05) + (95 - 95 / 1.18));
+  });
+  it('shows final round-off for paise', () => {
+    const bill = computeTax([item('Rice', 99, 1.25, 5)]);
+    expect(bill.grandTotalExact).toBe(123.75);
+    expect(bill.grandTotal).toBe(124);
+    expect(bill.roundOff).toBe(0.25);
+  });
+  it('rejects zero and negative quantities', () => {
+    expect(() => computeTax([item('Rice', 100, 0, 5)])).toThrow('Quantity');
+    expect(() => computeTax([item('Rice', 100, -1, 5)])).toThrow('Quantity');
+  });
+  it('checks cash and udhaar against the final total', () => {
+    expect(() => validateSplitPayment(125, { cash: 75, upi: 0, card: 0, udhaar: 50 })).not.toThrow();
+    expect(() => validateSplitPayment(125, { cash: 75, upi: 0, card: 0, udhaar: 49 })).toThrow();
+  });
+});
 
 // ─── GSTIN helpers ────────────────────────────────────────────────────────────
 
@@ -70,15 +98,15 @@ describe('computeTax — single item no discount', () => {
     const bd = computeTax([item('Rice 5kg', 60, 2, 5)]);
     expect(bd.subtotalBeforeDiscount).toBe(120);
     expect(bd.discountAmount).toBe(0);
-    expect(bd.taxableValue).toBe(120);
-    const expectedTax = r2(120 * 0.05); // 6.00
-    expect(bd.totalTax).toBe(expectedTax);
-    expect(bd.grandTotalExact).toBe(r2(120 + expectedTax));
+    expect(bd.taxableValue).toBeCloseTo(120 / 1.05);
+    const expectedTax = 120 - 120 / 1.05;
+    expect(bd.totalTax).toBeCloseTo(expectedTax);
+    expect(bd.grandTotalExact).toBe(120);
     // No IGST (no customer GSTIN)
     expect(bd.isIgst).toBe(false);
-    expect(bd.totalCGST).toBe(r2(expectedTax / 2));
-    expect(bd.totalSGST).toBe(r2(expectedTax / 2));
-    expect(r2(bd.totalCGST + bd.totalSGST)).toBe(bd.totalTax);
+    expect(bd.totalCGST).toBeCloseTo(expectedTax / 2);
+    expect(bd.totalSGST).toBeCloseTo(expectedTax / 2);
+    expect(bd.totalCGST + bd.totalSGST).toBeCloseTo(bd.totalTax);
   });
 });
 
@@ -91,19 +119,19 @@ describe('computeTax — discount before tax', () => {
 
     expect(bd.subtotalBeforeDiscount).toBe(165);
     expect(bd.discountAmount).toBe(10);
-    expect(bd.taxableValue).toBe(155); // 165 - 10
+    expect(bd.taxableValue).toBeCloseTo(155 / 1.05);
 
-    const expectedTax = r2(155 * 0.05); // 7.75
-    expect(bd.totalTax).toBe(expectedTax);
-    expect(bd.grandTotalExact).toBe(r2(155 + expectedTax));
+    const expectedTax = 155 - 155 / 1.05;
+    expect(bd.totalTax).toBeCloseTo(expectedTax);
+    expect(bd.grandTotalExact).toBe(155);
   });
 
   it('percent discount — 10% on ₹200 subtotal', () => {
     const bd = computeTax([item('Item', 100, 2, 18)], { discountPercent: 10 });
     expect(bd.discountAmount).toBe(20);
-    expect(bd.taxableValue).toBe(180);
-    const expectedTax = r2(180 * 0.18); // 32.40
-    expect(bd.totalTax).toBe(expectedTax);
+    expect(bd.taxableValue).toBeCloseTo(180 / 1.18);
+    const expectedTax = 180 - 180 / 1.18;
+    expect(bd.totalTax).toBeCloseTo(expectedTax);
   });
 
   it('discount cannot exceed subtotal', () => {
@@ -137,7 +165,7 @@ describe('computeTax — multiple GST rates', () => {
     const items = [item('A', 100, 1, 5), item('B', 200, 1, 18)];
     const bd = computeTax(items);
     const slabTaxTotal = r2(bd.slabs.reduce((s, sl) => s + sl.cgst + sl.sgst + sl.igst, 0));
-    expect(slabTaxTotal).toBe(bd.totalTax);
+    expect(slabTaxTotal).toBe(r2(bd.totalTax));
   });
 });
 
@@ -153,7 +181,7 @@ describe('computeTax — IGST for inter-state', () => {
       { storeGstin: store, customerGstin: customer },
     );
     expect(bd.isIgst).toBe(true);
-    expect(bd.totalIGST).toBe(r2(1000 * 0.18));
+    expect(bd.totalIGST).toBeCloseTo(1000 - 1000 / 1.18);
     expect(bd.totalCGST).toBe(0);
     expect(bd.totalSGST).toBe(0);
   });

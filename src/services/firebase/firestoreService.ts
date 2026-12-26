@@ -11,7 +11,7 @@ import * as OfflineData from '../offline/offlineData';
 import * as LocalService from '../local/localDataService';
 import { ENV } from '../../config/env';
 import { PIN_MAP } from '../../config/constants';
-import { computeTax } from '../billing/taxCalc';
+import { computeTax, validateSplitPayment } from '../billing/taxCalc';
 import type { SaleInput, SaleResult, PurchaseFilter } from '../database/supabaseDataService';
 import type { TransactionItem } from '../../models/Transaction';
 import type { StaffRole } from '../../models/Staff';
@@ -73,6 +73,7 @@ export const getCustomerTransactions = DATA_MODE === 'SUPABASE' ? OfflineData.ge
 // Supabase: atomic cloud call or offline queue with provisional bill number.
 // LOCAL: best-effort steps on the device.
 const localSale = async (input: SaleInput): Promise<SaleResult> => {
+  if (!input.items.length) throw new Error('The bill has no items');
   const tax = computeTax(input.items, { discountRupees: input.discount });
   const items: TransactionItem[] = tax.lines.map(i => ({ ...i }));
   const subtotal = tax.subtotalBeforeDiscount;
@@ -84,8 +85,7 @@ const localSale = async (input: SaleInput): Promise<SaleResult> => {
   if (udhaar > 0 && !input.customerId) throw new Error('Choose a customer to give Udhaar');
   if (input.paymentType === 'SPLIT') {
     const split = input.paymentSplit ?? { cash: 0, upi: 0, card: 0, udhaar: 0 };
-    const paid = split.cash + split.upi + split.card + split.udhaar;
-    if (Math.abs(paid - grandTotal) > 0.01) throw new Error(`Split amounts must add up to ₹${grandTotal.toFixed(2)}`);
+    validateSplitPayment(grandTotal, split);
   }
 
   const customer = input.customerId ? await FallbackService.getCustomer(input.customerId) : null;

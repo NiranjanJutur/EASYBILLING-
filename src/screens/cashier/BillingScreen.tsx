@@ -32,7 +32,7 @@ import { useSession } from '../../context/SessionContext';
 import { useStore } from '../../context/StoreContext';
 import UpiQrModal from '../../components/UpiQrModal';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
-import { computeTax, invoiceMatchesCharge } from '../../services/billing/taxCalc';
+import { computeTax, invoiceMatchesCharge, validateSplitPayment } from '../../services/billing/taxCalc';
 import {
   downloadPDF, printBill,
   shareViaWhatsApp, shareViaNativeShare,
@@ -301,9 +301,8 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
       if (split.udhaar > 0 && !selectedCustomer) {
         Alert.alert('Customer needed', 'Choose a customer for the Udhaar part of the split.'); return;
       }
-      const sum = round2(split.cash + split.upi + split.card + split.udhaar);
-      if (Math.abs(sum - totals.grandTotal) > 0.01) {
-        Alert.alert('Split mismatch', `Split amounts (₹${sum.toFixed(2)}) must add up to ₹${totals.grandTotal.toFixed(2)}.`);
+      try { validateSplitPayment(totals.grandTotal, split); } catch {
+        Alert.alert('Split mismatch', `Split amounts must add up to ₹${totals.grandTotal.toFixed(2)}.`);
         return;
       }
     }

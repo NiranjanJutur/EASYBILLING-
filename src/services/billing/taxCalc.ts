@@ -151,6 +151,12 @@ export function invoiceMatchesCharge(invoiceTotal: number, chargeTotal: number):
   return Number.isFinite(invoiceTotal) && Number.isFinite(chargeTotal) && Math.abs(invoiceTotal - chargeTotal) < 0.001;
 }
 
+export function validateSplitPayment(total: number, split: { cash: number; upi: number; card: number; udhaar: number }): void {
+  const amounts = [split.cash, split.upi, split.card, split.udhaar];
+  if (amounts.some(amount => !Number.isFinite(amount) || amount < 0)) throw new Error('Payment amounts must be non-negative');
+  if (Math.abs(r2(amounts.reduce((sum, value) => sum + value, 0)) - total) > 0.001) throw new Error('Split amounts must equal the bill total');
+}
+
 export function computeTax(
   items: TaxLineItem[],
   opts: TaxCalcOptions = {},
@@ -171,14 +177,14 @@ export function computeTax(
     if (!Number.isFinite(item.gst) || item.gst < 0) throw new Error('Invalid GST rate');
   }
   // Prices include GST; calculate the gross amount before discounts.
-  const subtotalBeforeDiscount = r2(items.reduce((s, i) => s + i.price * i.qty, 0));
+  const subtotalBeforeDiscount = items.reduce((s, i) => s + i.price * i.qty, 0);
 
   // 2. Discount amount
   let discountAmount = 0;
   if (opts.discountRupees && opts.discountRupees > 0) {
-    discountAmount = r2(Math.min(subtotalBeforeDiscount, opts.discountRupees));
+    discountAmount = Math.min(subtotalBeforeDiscount, opts.discountRupees);
   } else if (opts.discountPercent && opts.discountPercent > 0) {
-    discountAmount = r2(subtotalBeforeDiscount * Math.min(opts.discountPercent, 100) / 100);
+    discountAmount = subtotalBeforeDiscount * Math.min(opts.discountPercent, 100) / 100;
   }
 
   // 3. Proportional discount factor (applied per line)
@@ -239,7 +245,7 @@ export function computeTax(
   const totalSGST    = igstMode ? 0 : totalTax / 2;
   const totalIGST    = igstMode ? totalTax : 0;
 
-  const grandTotalExact = r2(taxableValue + totalTax);
+  const grandTotalExact = subtotalBeforeDiscount - discountAmount;
   const roundOff        = r2(r0(grandTotalExact) - grandTotalExact);
   const grandTotal      = r2(grandTotalExact + roundOff);
 
