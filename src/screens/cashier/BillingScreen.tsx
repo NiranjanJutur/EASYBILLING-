@@ -32,7 +32,7 @@ import { useSession } from '../../context/SessionContext';
 import { useStore } from '../../context/StoreContext';
 import UpiQrModal from '../../components/UpiQrModal';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
-import { computeTax, invoiceMatchesCharge, validateSplitPayment } from '../../services/billing/taxCalc';
+import { computeTax, invoiceMatchesCharge, validateSplitPayment, inclusiveLineAmounts } from '../../services/billing/taxCalc';
 import {
   downloadPDF, printBill,
   shareViaWhatsApp, shareViaNativeShare,
@@ -72,8 +72,8 @@ const ORDER_TYPES: { key: OrderType; label: string }[] = [
   { key: 'wholesale', label: 'Wholesale' },
 ];
 
-const lineGST = (price: number, qty: number, gst: number) => price * qty - price * qty / (1 + gst / 100);
-const lineTotal = (price: number, qty: number, _gst: number) => price * qty;
+const lineGST = (price: number, qty: number, gst: number) => inclusiveLineAmounts(price, qty, gst).gstAmount;
+const lineTotal = (price: number, qty: number, gst: number) => inclusiveLineAmounts(price, qty, gst).total;
 
 /** Hook to get current window width, responsive to resizing */
 function useWindowWidth() {
@@ -215,6 +215,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
 
   // ── Cart operations ────────────────────────────────────────────────────────
   const addToCart = useCallback((product: Product) => {
+    setQuantityDrafts(prev => { const next = { ...prev }; delete next[product.id]; return next; });
     setCart(prev => {
       const idx = prev.findIndex(i => i.productId === product.id);
       if (idx >= 0) {
@@ -284,11 +285,11 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   // ── Checkout ───────────────────────────────────────────────────────────────
   const handleCheckout = useCallback(async () => {
     if (cart.length === 0) { Alert.alert('Empty cart', 'Add items to the cart first.'); return; }
-    if (cart.some(item => quantityDrafts[item.productId] !== undefined && (!Number.isFinite(Number(quantityDrafts[item.productId])) || Number(quantityDrafts[item.productId]) <= 0))) { Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.'); return; }
+    if (cart.some(item => quantityDrafts[item.productId] !== undefined && (!/^\d+(?:\.\d{1,3})?$/.test(quantityDrafts[item.productId]) || Number(quantityDrafts[item.productId]) <= 0))) { Alert.alert('Invalid quantity', 'Enter a quantity greater than zero with up to 3 decimal places.'); return; }
     const invoiceTax = computeTax(cart, {
       discountRupees: discountAmount,
       storeGstin: activeStore.gstin,
-      customerGstin: selectedCustomer?.gstNumber,
+      customerGstin: selectedCustomer?.gstNumber ?? undefined,
     });
     if (!invoiceMatchesCharge(invoiceTax.grandTotal, totals.grandTotal)) {
       Alert.alert('Billing calculation mismatch', 'Checkout is paused because the invoice total does not match the amount to be charged. Please do not collect payment for this bill.');
@@ -348,7 +349,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     const tax = computeTax(taxLines, {
       discountRupees: receipt.discount ?? 0,
       storeGstin:    activeStore.gstin,
-      customerGstin: selectedCustomer?.gstNumber,
+      customerGstin: selectedCustomer?.gstNumber ?? undefined,
     });
 
     return {
@@ -470,7 +471,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
           onChangeText={value => {
             setQuantityDrafts(prev => ({ ...prev, [item.productId]: value }));
             const qty = Number(value);
-            if (value.trim() && Number.isFinite(qty) && qty > 0) setCart(prev => prev.map(line => line.productId === item.productId ? { ...line, qty, gstAmount: lineGST(line.price, qty, line.gst), total: lineTotal(line.price, qty, line.gst) } : line));
+            if (/^\d+(?:\.\d{1,3})?$/.test(value) && Number.isFinite(qty) && qty > 0) setCart(prev => prev.map(line => line.productId === item.productId ? { ...line, qty, gstAmount: lineGST(line.price, qty, line.gst), total: lineTotal(line.price, qty, line.gst) } : line));
           }}
         />
         <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, 1)}>
@@ -888,7 +889,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
                 const tax = computeTax(taxLines, {
                   discountRupees: receipt.discount ?? 0,
                   storeGstin:    activeStore.gstin,
-                  customerGstin: selectedCustomer?.gstNumber,
+                  customerGstin: selectedCustomer?.gstNumber ?? undefined,
                 });
 
                 return (

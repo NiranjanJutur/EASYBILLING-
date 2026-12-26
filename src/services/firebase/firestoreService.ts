@@ -112,13 +112,11 @@ const localSale = async (input: SaleInput): Promise<SaleResult> => {
   if (udhaar > 0 && input.customerId) await FallbackService.updateCustomerBalance(input.customerId, udhaar);
   return {
     id, billNo, items, subtotal, totalGST, discount, grandTotal,
-    udhaarAdded: udhaar, customerName: customer?.name ?? null, stockWarnings: [], timestamp,
+    udhaarAdded: udhaar, customerName: customer?.name ?? null, customerGstNumber: customer?.gstNumber ?? null, stockWarnings: [], timestamp,
   };
 };
 
-export const createSale = DATA_MODE === 'SUPABASE'
-  ? async (_input: SaleInput): Promise<SaleResult> => { throw new Error('Synced billing is unavailable until the GST-inclusive database update is installed.'); }
-  : localSale;
+export const createSale = DATA_MODE === 'SUPABASE' ? OfflineData.createSale : localSale;
 
 // Re-export types so screens don't need to know about the offline layer.
 export type { SaleInput, SaleResult, PurchaseFilter };

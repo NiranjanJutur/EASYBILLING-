@@ -9,6 +9,7 @@ import { Transaction } from '../../models/Transaction';
 import { formatCurrency } from '../../utils/billingUtils';
 import { useStore } from '../../context/StoreContext';
 import { generateGSTBillPDF } from '../../services/pdf/pdfService';
+import { computeTax, invoiceMatchesCharge } from '../../services/billing/taxCalc';
 import { buildBillMessage, shareNativePDF } from '../../services/whatsapp/whatsappService';
 
 const PAYMENT_COLORS: Record<string, string> = {
@@ -215,11 +216,27 @@ const BillsHistoryScreen = () => {
         if (!selectedBill) return;
         setPdfLoading(true);
         try {
+            const tax = computeTax(selectedBill.items, {
+                discountRupees: selectedBill.discountAmount ?? 0,
+                storeGstin: activeStore.gstin,
+                customerGstin: selectedBill.customerGstNumber ?? undefined,
+            });
+            if (!invoiceMatchesCharge(tax.grandTotal, selectedBill.grandTotal) || Math.abs(tax.totalTax - selectedBill.totalGST) > 0.011) {
+                throw new Error('This older bill uses a different calculation. Share the saved text receipt instead.');
+            }
             const path = await generateGSTBillPDF({
-                ...selectedBill,
-                discount: selectedBill.discountAmount ?? 0,
-                customerGstNumber: selectedBill.customerGstNumber,
-            }, activeStore.name, activeStore);
+                billNo: selectedBill.billNo,
+                timestamp: selectedBill.timestamp,
+                customerName: selectedBill.customerName ?? 'Walk-in',
+                customerGstin: selectedBill.customerGstNumber,
+                billerName: selectedBill.cashierName,
+                orderType: selectedBill.orderType,
+                paymentType: selectedBill.paymentType,
+                paymentSplit: selectedBill.paymentSplit,
+                tax,
+                storeName: activeStore.name,
+                storeInfo: activeStore,
+            });
             if (!path) throw new Error('The PDF could not be created.');
             await shareNativePDF(path, selectedBill.billNo, selectedBill.customerName ?? '');
         } catch (error) {

@@ -4,7 +4,7 @@
  * Run: npx jest __tests__/taxCalc.test.ts
  */
 
-import { computeTax, amountInWords, isInterState, gstinStateCode, invoiceMatchesCharge, validateSplitPayment } from '../src/services/billing/taxCalc';
+import { computeTax, amountInWords, isInterState, gstinStateCode, invoiceMatchesCharge, validateSplitPayment, queuedSaleCalculationVersion } from '../src/services/billing/taxCalc';
 
 it('rejects a bill when the invoice and checkout amounts differ', () => {
   expect(invoiceMatchesCharge(107, 107)).toBe(true);
@@ -26,6 +26,10 @@ const item = (
 ) => ({ productId, name, price, qty, gst, unit: 'pcs', hsn });
 
 describe('inclusive MRP billing', () => {
+  it('preserves the old calculation for already queued unversioned bills', () => {
+    expect(queuedSaleCalculationVersion({})).toBe('legacy');
+    expect(queuedSaleCalculationVersion({ calculation: 'mrp' })).toBe('mrp');
+  });
   it('charges 1.250 kg at ₹100/kg without adding GST', () => {
     const bill = computeTax([item('Rice', 100, 1.25, 5)]);
     expect(bill.grandTotalExact).toBe(125);
@@ -43,9 +47,13 @@ describe('inclusive MRP billing', () => {
     expect(bill.grandTotal).toBe(124);
     expect(bill.roundOff).toBe(0.25);
   });
+  it('rounds a fractional quantity at an exact half-rupee boundary', () => {
+    expect(computeTax([item('Rice', 100, 1.005, 5)]).grandTotal).toBe(101);
+  });
   it('rejects zero and negative quantities', () => {
     expect(() => computeTax([item('Rice', 100, 0, 5)])).toThrow('Quantity');
     expect(() => computeTax([item('Rice', 100, -1, 5)])).toThrow('Quantity');
+    expect(() => computeTax([item('Rice', 100, 1.0001, 5)])).toThrow('3 decimal');
   });
   it('checks cash and udhaar against the final total', () => {
     expect(() => validateSplitPayment(125, { cash: 75, upi: 0, card: 0, udhaar: 50 })).not.toThrow();

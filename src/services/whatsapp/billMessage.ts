@@ -48,6 +48,16 @@ export const buildBillMessage = (data: BillShareData): string => {
     customerGstin: data.customerGstNumber ?? undefined,
   });
 
+  // Older bills were saved using tax-exclusive prices. Never replace their
+  // recorded totals with a newly computed inclusive-price total.
+  if (Math.abs(tax.grandTotal - data.grandTotal) > 0.001 || Math.abs(tax.totalTax - data.totalGST) > 0.011) {
+    const itemLines = data.items.map(item => `${item.name}: ${item.qty} ${item.unit} × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`);
+    return [`Bill: ${data.billNo}`, `Customer: ${data.customerName || 'Walk-in'}`, ...itemLines,
+      `Subtotal: ₹${data.subtotal.toFixed(2)}`, `GST: ₹${data.totalGST.toFixed(2)}`,
+      `Discount: ₹${(data.discount ?? 0).toFixed(2)}`, `Total: ₹${data.grandTotal.toFixed(2)}`,
+      `Payment: ${data.paymentType}`, 'Historical bill: values shown as saved.'].join('\n');
+  }
+
   const date = new Date(data.timestamp ?? Date.now()).toLocaleDateString('en-IN', {
     day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
   });

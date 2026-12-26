@@ -16,7 +16,7 @@ import {
   getOutbox, discardOp, type OutboxOp,
 } from './offlineStore';
 import { kvStore } from './kvStore';
-import { computeTax, validateSplitPayment } from '../billing/taxCalc';
+import { computeTax, validateSplitPayment, queuedSaleCalculationVersion } from '../billing/taxCalc';
 import { uuid, shortCode, sha256 } from '../../utils/ids';
 import type { Product } from '../../models/Product';
 import type { Customer } from '../../models/Customer';
@@ -160,7 +160,7 @@ const saleToTransaction = (op: OutboxOp): Transaction => {
     id: r.id, billNo: r.billNo, items: r.items, subtotal: r.subtotal, totalGST: r.totalGST,
     grandTotal: r.grandTotal, discountAmount: r.discount, paymentType: input.paymentType,
     paymentSplit: input.paymentType === 'SPLIT' ? input.paymentSplit : undefined,
-    customerId: input.customerId ?? undefined, customerName: r.customerName ?? undefined,
+    customerId: input.customerId ?? undefined, customerName: r.customerName ?? undefined, customerGstNumber: r.customerGstNumber ?? undefined,
     cashierId: input.cashierId, cashierName: input.cashierName, orderType: input.orderType ?? 'in_store',
     timestamp: r.timestamp, isReturn: false,
   };
@@ -365,7 +365,7 @@ const provisionalSale = async (input: SaleInput, id: string): Promise<SaleResult
   const stock = await getProducts();
   return {
     id, billNo: `OFF-${shortCode()}`, items, subtotal, totalGST, discount, grandTotal, udhaarAdded,
-    customerName: customer?.name ?? null,
+    customerName: customer?.name ?? null, customerGstNumber: customer?.gstNumber ?? null,
     stockWarnings: input.items
       .map(l => ({ l, p: stock.find(p => p.id === l.productId) }))
       .filter(({ l, p }) => p && p.currentStock < l.qty)
@@ -397,7 +397,7 @@ export const createSale = async (input: SaleInput): Promise<SaleResult> => {
   return sendOrQueue({
     kind: 'sale', ref,
     label: `Bill ${provisional.billNo} · ₹${provisional.grandTotal.toFixed(2)}${provisional.customerName ? ` · ${provisional.customerName}` : ''}`,
-    payload: { input, provisional },
+    payload: { input, provisional, calculation: 'mrp' },
     online: r => DB.createSale(input, r),
     offline: () => provisional,
   });
@@ -656,7 +656,7 @@ const ignoreDuplicate = (fn: (op: OutboxOp) => Promise<unknown>) => async (op: O
   try { await fn(op); } catch (e) { if (!isDuplicate(e)) throw e; }
 };
 
-registerSyncHandler('sale',               forStore(op => DB.createSale(op.payload.input, op.id)));
+registerSyncHandler('sale',               forStore(op => DB.createSale(op.payload.input, op.id, queuedSaleCalculationVersion(op.payload))));
 registerSyncHandler('purchase',           forStore(op => DB.createPurchase(op.payload.purchase, op.payload.createdBy, op.id)));
 registerSyncHandler('supplier_payment',   forStore(op => DB.recordSupplierPayment(op.payload.opts, op.id)));
 registerSyncHandler('customer_insert',    forStore(ignoreDuplicate(op => DB.addCustomer(op.payload.customer, op.payload.id))));

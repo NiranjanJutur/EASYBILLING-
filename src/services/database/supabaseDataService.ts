@@ -213,6 +213,8 @@ function rowToTransaction(t: Record<string, any>): Transaction {
     paymentSplit:    t.payment_split || undefined,
     customerId:      t.customer_id || undefined,
     customerName:    t.customer_name || undefined,
+    customerGstNumber: t.customer_gst_number || undefined,
+    discountAmount: Number(t.discount_amount) || 0,
     cashierId:       t.cashier_id,
     cashierName:     t.cashier_name || undefined,
     orderType:       (t.order_type || 'in_store') as Transaction['orderType'],
@@ -470,7 +472,7 @@ export interface SaleLine {
   name: string;
   qty: number;
   unit: string;
-  /** Unit price before GST, after any customer-type discount. */
+  /** GST-inclusive selling price per unit. */
   price: number;
   gst: number;
 }
@@ -497,6 +499,7 @@ export interface SaleResult {
   grandTotal: number;
   udhaarAdded: number;
   customerName: string | null;
+  customerGstNumber?: string | null;
   stockWarnings: { name: string; had: number; sold: number }[];
   timestamp: string;
   /** True when saved on this device and waiting to sync (bill number is provisional). */
@@ -507,8 +510,8 @@ export interface SaleResult {
  * Saves the bill, reduces stock and adds Udhaar in ONE database transaction.
  * If anything fails, nothing is saved.
  */
-export const createSale = async (input: SaleInput, clientRef?: string): Promise<SaleResult> => {
-  const { data, error } = await supabase.rpc('create_sale', {
+export const createSale = async (input: SaleInput, clientRef?: string, calculation: 'legacy' | 'mrp' = 'mrp'): Promise<SaleResult> => {
+  const { data, error } = await supabase.rpc(calculation === 'legacy' ? 'create_sale' : 'create_sale_mrp', {
     p_store_id: getActiveStoreId(),
     p_items: input.items,
     p_payment_type: input.paymentType,
@@ -536,6 +539,7 @@ export const createSale = async (input: SaleInput, clientRef?: string): Promise<
     grandTotal: Number(r.grandTotal),
     udhaarAdded: Number(r.udhaarAdded),
     customerName: r.customerName ?? null,
+    customerGstNumber: r.customerGstNumber ?? null,
     stockWarnings: r.stockWarnings ?? [],
     timestamp: r.timestamp,
   };

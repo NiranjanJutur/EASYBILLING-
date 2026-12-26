@@ -70,7 +70,14 @@ export interface TaxBreakdown {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const r0 = (n: number) => Math.round(n);
+// Offset tiny binary floating-point error at exact half-rupee boundaries.
+const r0 = (n: number) => Math.round(n + Number.EPSILON * Math.max(1, Math.abs(n)) * 4);
+
+export function inclusiveLineAmounts(price: number, qty: number, gst: number, discountFactor = 1) {
+  const total = price * qty * discountFactor;
+  const taxableAmount = total / (1 + gst / 100);
+  return { total, taxableAmount, gstAmount: total - taxableAmount };
+}
 
 /** Extract the 2-digit state code from a 15-char GSTIN */
 export const gstinStateCode = (gstin: string | null | undefined): string =>
@@ -157,6 +164,11 @@ export function validateSplitPayment(total: number, split: { cash: number; upi: 
   if (Math.abs(r2(amounts.reduce((sum, value) => sum + value, 0)) - total) > 0.001) throw new Error('Split amounts must equal the bill total');
 }
 
+/** Unversioned queued bills were created with the previous tax-exclusive formula. */
+export function queuedSaleCalculationVersion(payload: { calculation?: string }): 'legacy' | 'mrp' {
+  return payload.calculation === 'mrp' ? 'mrp' : 'legacy';
+}
+
 export function computeTax(
   items: TaxLineItem[],
   opts: TaxCalcOptions = {},
@@ -173,8 +185,9 @@ export function computeTax(
 
   for (const item of items) {
     if (!Number.isFinite(item.qty) || item.qty <= 0) throw new Error('Quantity must be more than 0');
+    if (Math.abs(item.qty * 1000 - Math.round(item.qty * 1000)) > 0.0000001) throw new Error('Quantity supports up to 3 decimal places');
     if (!Number.isFinite(item.price) || item.price < 0) throw new Error('Price cannot be negative');
-    if (!Number.isFinite(item.gst) || item.gst < 0) throw new Error('Invalid GST rate');
+    if (!Number.isFinite(item.gst) || ![0, 3, 5, 12, 18, 28].includes(item.gst)) throw new Error('Invalid GST rate');
   }
   // Prices include GST; calculate the gross amount before discounts.
   const subtotalBeforeDiscount = items.reduce((s, i) => s + i.price * i.qty, 0);
@@ -197,9 +210,7 @@ export function computeTax(
 
   // 5. Compute per-line values (discount applied before tax)
   const lines: ComputedLineItem[] = items.map(item => {
-    const total = item.price * item.qty * discountFactor;
-    const taxableAmount = total / (1 + item.gst / 100);
-    const gstAmount = total - taxableAmount;
+    const { total, taxableAmount, gstAmount } = inclusiveLineAmounts(item.price, item.qty, item.gst, discountFactor);
     return {
       productId: item.productId,
       name: item.name,
@@ -246,8 +257,8 @@ export function computeTax(
   const totalIGST    = igstMode ? totalTax : 0;
 
   const grandTotalExact = subtotalBeforeDiscount - discountAmount;
-  const roundOff        = r2(r0(grandTotalExact) - grandTotalExact);
-  const grandTotal      = r2(grandTotalExact + roundOff);
+  const grandTotal      = r0(grandTotalExact);
+  const roundOff        = grandTotal - grandTotalExact;
 
   return {
     lines,
