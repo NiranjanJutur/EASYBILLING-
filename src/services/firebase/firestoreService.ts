@@ -11,9 +11,7 @@ import * as OfflineData from '../offline/offlineData';
 import * as LocalService from '../local/localDataService';
 import { ENV } from '../../config/env';
 import { PIN_MAP } from '../../config/constants';
-import { computeTax, validateSplitPayment } from '../billing/taxCalc';
 import type { SaleInput, SaleResult, PurchaseFilter } from '../database/supabaseDataService';
-import type { TransactionItem } from '../../models/Transaction';
 import type { StaffRole } from '../../models/Staff';
 
 // ─── Resolve active backend ──────────────────────────────────────────────────
@@ -62,6 +60,7 @@ export const getCustomer           = DATA_MODE === 'SUPABASE' ? OfflineData.getC
 export const addCustomer           = DATA_MODE === 'SUPABASE' ? OfflineData.addCustomer           : FallbackService.addCustomer;
 export const updateCustomer        = DATA_MODE === 'SUPABASE' ? OfflineData.updateCustomer        : FallbackService.updateCustomer;
 export const updateCustomerBalance = DATA_MODE === 'SUPABASE' ? OfflineData.updateCustomerBalance : FallbackService.updateCustomerBalance;
+export const recordCustomerRepayment = DATA_MODE === 'SUPABASE' ? OfflineData.recordCustomerRepayment : FallbackService.recordCustomerRepayment;
 
 // ─── Transactions ────────────────────────────────────────────────────────────
 export const addTransaction          = DATA_MODE === 'SUPABASE' ? OfflineData.addTransaction          : FallbackService.addTransaction;
@@ -72,51 +71,7 @@ export const getCustomerTransactions = DATA_MODE === 'SUPABASE' ? OfflineData.ge
 // ─── Sale checkout ───────────────────────────────────────────────────────────
 // Supabase: atomic cloud call or offline queue with provisional bill number.
 // LOCAL: best-effort steps on the device.
-const localSale = async (input: SaleInput): Promise<SaleResult> => {
-  if (!input.items.length) throw new Error('The bill has no items');
-  const tax = computeTax(input.items, { discountRupees: input.discount });
-  const items: TransactionItem[] = tax.lines.map(i => ({ ...i }));
-  const subtotal = tax.subtotalBeforeDiscount;
-  const totalGST = tax.totalTax;
-  const discount = tax.discountAmount;
-  const grandTotal = tax.grandTotal;
-  const udhaar = input.paymentType === 'UDHAAR' ? grandTotal
-    : input.paymentType === 'SPLIT' ? input.paymentSplit?.udhaar ?? 0 : 0;
-  if (udhaar > 0 && !input.customerId) throw new Error('Choose a customer to give Udhaar');
-  if (input.paymentType === 'SPLIT') {
-    const split = input.paymentSplit ?? { cash: 0, upi: 0, card: 0, udhaar: 0 };
-    validateSplitPayment(grandTotal, split);
-  }
-
-  const customer = input.customerId ? await FallbackService.getCustomer(input.customerId) : null;
-  const timestampNow = new Date();
-  const fyStart = timestampNow.getMonth() >= 3 ? timestampNow.getFullYear() : timestampNow.getFullYear() - 1;
-  const fy = `${String(fyStart).slice(-2)}${String(fyStart + 1).slice(-2)}`;
-  const recent = await FallbackService.getTransactions(5000);
-  const prefix = `SMS/${fy}/`;
-  const sequence = recent.reduce((max, t) => {
-    if (!t.billNo.startsWith(prefix)) return max;
-    const number = Number(t.billNo.slice(prefix.length));
-    return Number.isFinite(number) ? Math.max(max, number) : max;
-  }, 0) + 1;
-  const billNo = `${prefix}${String(sequence).padStart(4, '0')}`;
-  const timestamp = new Date().toISOString();
-  const id = await FallbackService.addTransaction({
-    billNo, items, subtotal, totalGST, grandTotal, discountAmount: discount,
-    paymentType: input.paymentType, paymentSplit: input.paymentSplit,
-    customerId: input.customerId ?? undefined, customerName: customer?.name, customerGstNumber: customer?.gstNumber,
-    cashierId: input.cashierId, cashierName: input.cashierName,
-    orderType: input.orderType ?? 'in_store', timestamp, isReturn: false,
-  });
-  for (const i of input.items) await decrementStock(i.productId, i.qty);
-  if (udhaar > 0 && input.customerId) await FallbackService.updateCustomerBalance(input.customerId, udhaar);
-  return {
-    id, billNo, items, subtotal, totalGST, discount, grandTotal,
-    udhaarAdded: udhaar, customerName: customer?.name ?? null, customerGstNumber: customer?.gstNumber ?? null, stockWarnings: [], timestamp,
-  };
-};
-
-export const createSale = DATA_MODE === 'SUPABASE' ? OfflineData.createSale : localSale;
+export const createSale = DATA_MODE === 'SUPABASE' ? OfflineData.createSale : LocalService.createSale;
 
 // Re-export types so screens don't need to know about the offline layer.
 export type { SaleInput, SaleResult, PurchaseFilter };

@@ -1,7 +1,7 @@
 /**
  * PurchaseDetailScreen — View a purchase, its items, payments, and record payments.
  */
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
   Alert, ActivityIndicator, TextInput, Modal,
@@ -30,6 +30,8 @@ const PurchaseDetailScreen: React.FC<{ route?: any; navigation?: any }> = ({ rou
   const [payRef, setPayRef]       = useState('');
   const [payNote, setPayNote]     = useState('');
   const [paying, setPaying]       = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
+  const paymentInFlight = useRef(false);
 
   const load = useCallback(async () => {
     if (!purchaseId) return;
@@ -44,9 +46,12 @@ const PurchaseDetailScreen: React.FC<{ route?: any; navigation?: any }> = ({ rou
   useEffect(() => { load().finally(() => setLoading(false)); }, [load]);
 
   const handlePay = useCallback(async () => {
+    if (paymentInFlight.current) return;
+    if (needsReview) { Alert.alert('Check payment history', 'A previous save may have completed during recovery. Reopen this purchase to check before trying again.'); return; }
     if (!purchase) return;
     const amount = parseFloat(payAmount);
     if (!(amount > 0)) { Alert.alert('Enter amount'); return; }
+    paymentInFlight.current = true;
     setPaying(true);
     try {
       await recordSupplierPayment({
@@ -62,11 +67,13 @@ const PurchaseDetailScreen: React.FC<{ route?: any; navigation?: any }> = ({ rou
       setPayAmount(''); setPayRef(''); setPayNote('');
       await load();
     } catch (e) {
+      setNeedsReview(true);
       Alert.alert('Error', e instanceof Error ? e.message : String(e));
     } finally {
+      paymentInFlight.current = false;
       setPaying(false);
     }
-  }, [purchase, payAmount, payMode, payRef, payNote, staff, load]);
+  }, [purchase, payAmount, payMode, payRef, payNote, staff, load, needsReview]);
 
   const handleDelete = useCallback(() => {
     if (!purchase) return;

@@ -45,6 +45,7 @@ export type OutboxKind =
   | 'customer_insert'
   | 'customer_update'
   | 'customer_balance'
+  | 'customer_repayment'
   | 'product_insert'
   | 'product_update'
   | 'supplier_insert'
@@ -72,8 +73,10 @@ let outboxLock: Promise<unknown> = Promise.resolve();
 const withOutbox = <T>(fn: (ops: OutboxOp[]) => Promise<T> | T): Promise<T> => {
   const run = outboxLock.then(async () => {
     if (!outboxCache) outboxCache = (await kvStore.get<OutboxOp[]>(OUTBOX_KEY)) ?? [];
-    const result = await fn(outboxCache);
-    await kvStore.set(OUTBOX_KEY, outboxCache);
+    const next = JSON.parse(JSON.stringify(outboxCache)) as OutboxOp[];
+    const result = await fn(next);
+    await kvStore.set(OUTBOX_KEY, next);
+    outboxCache = next;
     return result;
   });
   outboxLock = run.catch(() => undefined);

@@ -361,6 +361,14 @@ export const updateCustomerBalance = async (
 
 // ─── Transactions ─────────────────────────────────────────────────────────────
 
+export const recordCustomerRepayment = async (txn: Omit<Transaction, 'id'>, clientRef: string): Promise<string> => {
+  const { data, error } = await supabase.rpc('record_customer_repayment', {
+    p_store_id: getActiveStoreId(), p_txn: transactionToRow(txn), p_client_ref: clientRef,
+  });
+  if (error) fail(error);
+  return String(data);
+};
+
 export const addTransaction = async (txn: Omit<Transaction, 'id'>, id?: string): Promise<string> => {
   const row = attachStoreId(transactionToRow(txn));
   if (id) row.id = id;

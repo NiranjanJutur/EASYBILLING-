@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, Image,
     ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform, Alert
@@ -6,7 +6,7 @@ import {
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { Customer, CustomerType } from '../../models/Customer';
 import { Transaction } from '../../models/Transaction';
-import { getCustomer, getCustomerTransactions, updateCustomer, addTransaction, updateCustomerBalance } from '../../services/firebase/firestoreService';
+import { getCustomer, getCustomerTransactions, updateCustomer, recordCustomerRepayment } from '../../services/firebase/firestoreService';
 import { formatCurrency, generateBillNo } from '../../utils/billingUtils';
 import { verifyGSTIN } from '../../services/gst/gstVerificationService';
 import { eInvoiceService } from '../../services/gst/eInvoiceService';
@@ -179,30 +179,31 @@ const RepaymentModal = ({
     const [amount, setAmount] = useState('');
     const [paymentType, setPaymentType] = useState<'CASH' | 'UPI' | 'CARD'>('CASH');
     const [saving, setSaving] = useState(false);
+    const [needsReview, setNeedsReview] = useState(false);
+    const paymentInFlight = useRef(false);
+    useEffect(() => { if (!visible) setNeedsReview(false); }, [visible]);
 
     const handlePay = async () => {
+        if (paymentInFlight.current) return;
+        if (needsReview) { Alert.alert('Check payment history', 'A previous save may have completed during recovery. Check the customer balance before trying again.'); return; }
         const val = Number(amount);
         if (!val || val <= 0) { Alert.alert('Error', 'Enter a valid amount'); return; }
         if (val > customer.totalOutstanding) {
-            Alert.alert('Are you sure?', `Amount ₹${val} is greater than outstanding ₹${customer.totalOutstanding}. Continue?`, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Yes', onPress: proceed }
-            ]);
+            Alert.alert('Amount too high', `Only ₹${customer.totalOutstanding.toFixed(2)} is outstanding.`);
+            return;
         } else {
             proceed();
         }
     };
 
     const proceed = async () => {
+        if (paymentInFlight.current) return;
+        paymentInFlight.current = true;
         setSaving(true);
         try {
             const val = Number(amount);
-            // 1. Update customer balance (subtract)
-            await updateCustomerBalance(customer.id, -val);
-            
-            // 2. Record a "Repayment" transaction for history
             const billNo = generateBillNo();
-            await addTransaction({
+            await recordCustomerRepayment({
                 billNo: `PAY_${billNo}`, // Prefix to distinguish from sales
                 items: [{
                     productId: 'PAYMENT',
@@ -231,8 +232,10 @@ const RepaymentModal = ({
             onClose();
             setAmount('');
         } catch (e: any) {
+            setNeedsReview(true);
             Alert.alert('Error', e.message || 'Failed to record payment');
         }
+        paymentInFlight.current = false;
         setSaving(false);
     };
 

@@ -2,7 +2,7 @@
  * NewPurchaseScreen — Record a purchase from a supplier (stock-in).
  * Picks supplier, adds items (from existing products or new), sets charges and payment.
  */
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   TextInput, Alert, ActivityIndicator, ScrollView, Modal, FlatList,
@@ -47,6 +47,8 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const [paymentMode, setPaymentMode]   = useState<typeof PAY_MODES[number]>('CASH');
   const [notes, setNotes]               = useState('');
   const [submitting, setSubmitting]     = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
+  const submitInFlight = useRef(false);
 
   // Product picker
   const [showProductPicker, setShowProductPicker] = useState(false);
@@ -136,6 +138,8 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
   // Submit
   const handleSubmit = useCallback(async () => {
+    if (submitInFlight.current) return;
+    if (needsReview) { Alert.alert('Check purchase history', 'A previous save may have completed during recovery. Check purchase history before trying again.'); return; }
     if (!supplier) { Alert.alert('Select a supplier'); return; }
     if (items.length === 0) { Alert.alert('Add items', 'Add at least one item to this purchase.'); return; }
     for (const i of items) {
@@ -143,6 +147,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
       if (!(i.qty > 0)) { Alert.alert('Quantity', `Set quantity for ${i.name}`); return; }
       if (!(i.costPrice >= 0)) { Alert.alert('Cost price', `Set cost price for ${i.name}`); return; }
     }
+    submitInFlight.current = true;
     setSubmitting(true);
     try {
       const result = await createPurchase({
@@ -162,11 +167,13 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
         [{ text: 'OK', onPress: () => navigation?.goBack() }],
       );
     } catch (e) {
+      setNeedsReview(true);
       Alert.alert('Error', e instanceof Error ? e.message : String(e));
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
-  }, [supplier, items, invoiceNo, invoiceDate, otherCharges, discount, amountPaid, paymentMode, notes, staff, navigation]);
+  }, [supplier, items, invoiceNo, invoiceDate, otherCharges, discount, amountPaid, paymentMode, notes, staff, navigation, needsReview]);
 
   if (loading) return (
     <View style={styles.center}>

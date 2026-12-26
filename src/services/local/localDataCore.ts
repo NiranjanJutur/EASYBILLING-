@@ -16,6 +16,8 @@ import type {
     Supplier, SupplierInput, SupplierPayment,
 } from '../../models/Supplier';
 import { sha256, shortCode } from '../../utils/ids';
+import { commitLocalBatch, recoverLocalBatch, writeLocalValue } from './atomicBatch';
+import { computeTax, validateSplitPayment } from '../billing/taxCalc';
 
 const KEYS = {
     PRODUCTS: 'products',
@@ -136,8 +138,8 @@ const seedForStore = async (storeId: string): Promise<void> => {
     await kvStore.set(key(KEYS.SEEDED, storeId), true);
 };
 
-export const seedDataIfNeeded = async (): Promise<void> => {
-    const storeId = getActiveStoreId();
+export const seedDataIfNeeded = async (storeId = getActiveStoreId()): Promise<void> => {
+    await recoverLocalBatch(storeId);
     const existing = seedPromises.get(storeId);
     if (existing) return existing;
     const pending = seedForStore(storeId).finally(() => seedPromises.delete(storeId));
@@ -147,16 +149,70 @@ export const seedDataIfNeeded = async (): Promise<void> => {
 
 // ─── Generic helpers ──────────────────────────────────────────────────────────
 
-const getAll = async <T>(name: string): Promise<T[]> => {
-    await seedDataIfNeeded();
-    return (await kvStore.get<T[]>(key(name))) ?? [];
+const readSnapshots = new WeakMap<object, { before: unknown; storeId: string; name: string }>();
+const getAll = async <T>(name: string, storeId = getActiveStoreId()): Promise<T[]> => {
+    await seedDataIfNeeded(storeId);
+    const data = (await kvStore.get<T[]>(key(name, storeId))) ?? [];
+    readSnapshots.set(data, { before: JSON.parse(JSON.stringify(data)), storeId, name });
+    return data;
 };
 
 const saveAll = async <T>(name: string, data: T[]): Promise<void> => {
-    await kvStore.set(key(name), data);
+    const storeId = getActiveStoreId();
+    const snapshotInfo = readSnapshots.get(data);
+    if (snapshotInfo && (snapshotInfo.storeId !== storeId || snapshotInfo.name !== name)) throw new Error('Shop changed while saving; reload and retry');
+    if (snapshotInfo) await commitLocalBatch(storeId, [{ key: key(name, storeId), before: snapshotInfo.before, after: data }]);
+    else await writeLocalValue(storeId, key(name, storeId), data);
 };
 
 const genId = id;
+const snapshot = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+/** Save a sale, stock and credit together or replay the pending save on next read. */
+export const createSale = async (input: SaleInput): Promise<SaleResult> => {
+    if (!input.items.length) throw new Error('The bill has no items');
+    const storeId = getActiveStoreId();
+    const tax = computeTax(input.items, { discountRupees: input.discount });
+    const udhaar = input.paymentType === 'UDHAAR' ? tax.grandTotal : input.paymentType === 'SPLIT' ? input.paymentSplit?.udhaar ?? 0 : 0;
+    if (input.paymentType === 'SPLIT') validateSplitPayment(tax.grandTotal, input.paymentSplit ?? { cash: 0, upi: 0, card: 0, udhaar: 0 });
+    if (udhaar > 0 && !input.customerId) throw new Error('Choose a customer to give Udhaar');
+    const products = await getAll<Product>(KEYS.PRODUCTS, storeId);
+    const customers = await getAll<Customer>(KEYS.CUSTOMERS, storeId);
+    const transactions = await getAll<Transaction>(KEYS.TRANSACTIONS, storeId);
+    const beforeProducts = snapshot(products), beforeCustomers = snapshot(customers), beforeTransactions = snapshot(transactions);
+    const customer = input.customerId ? customers.find(c => c.id === input.customerId) : undefined;
+    if (input.customerId && !customer) throw new Error('Customer not found');
+    const stockWarnings: SaleResult['stockWarnings'] = [];
+    for (const item of input.items) {
+        const product = products.find(p => p.id === item.productId);
+        if (!product) throw new Error(`${item.name} is not in the product list`);
+        if (product.currentStock < item.qty) stockWarnings.push({ name: product.name, had: product.currentStock, sold: item.qty });
+        product.currentStock = Math.max(0, Math.round((product.currentStock - item.qty) * 1000) / 1000);
+    }
+    if (customer && udhaar > 0) customer.totalOutstanding = round2(customer.totalOutstanding + udhaar);
+    const now = new Date(), start = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+    const prefix = `SMS/${String(start).slice(-2)}${String(start + 1).slice(-2)}/`;
+    const sequence = transactions.reduce((max, transaction) => {
+        if (!transaction.billNo.startsWith(prefix)) return max;
+        const number = Number(transaction.billNo.slice(prefix.length));
+        return Number.isFinite(number) ? Math.max(max, number) : max;
+    }, 0) + 1;
+    const billNo = `${prefix}${String(sequence).padStart(4, '0')}`;
+    const timestamp = now.toISOString(), transactionId = genId();
+    const items: TransactionItem[] = tax.lines.map(line => ({ ...line }));
+    transactions.unshift({ id: transactionId, billNo, items, subtotal: tax.subtotalBeforeDiscount, totalGST: tax.totalTax,
+        grandTotal: tax.grandTotal, discountAmount: tax.discountAmount, paymentType: input.paymentType, paymentSplit: input.paymentSplit,
+        customerId: input.customerId ?? undefined, customerName: customer?.name, customerGstNumber: customer?.gstNumber,
+        cashierId: input.cashierId, cashierName: input.cashierName, orderType: input.orderType ?? 'in_store', timestamp, isReturn: false });
+    await commitLocalBatch(storeId, [
+        { key: key(KEYS.TRANSACTIONS, storeId), before: beforeTransactions, after: transactions },
+        { key: key(KEYS.PRODUCTS, storeId), before: beforeProducts, after: products },
+        { key: key(KEYS.CUSTOMERS, storeId), before: beforeCustomers, after: customers },
+    ]);
+    return { id: transactionId, billNo, items, subtotal: tax.subtotalBeforeDiscount, totalGST: tax.totalTax,
+        discount: tax.discountAmount, grandTotal: tax.grandTotal, udhaarAdded: udhaar, customerName: customer?.name ?? null,
+        customerGstNumber: customer?.gstNumber ?? null, stockWarnings, timestamp };
+};
 
 // ─── Staff PINs ───────────────────────────────────────────────────────────────
 
@@ -291,6 +347,26 @@ export const addTransaction = async (txn: Omit<Transaction, 'id'>): Promise<stri
     return id;
 };
 
+export const recordCustomerRepayment = async (txn: Omit<Transaction, 'id'>): Promise<string> => {
+    const storeId = getActiveStoreId();
+    const amount = txn.grandTotal;
+    if (!Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.0000001 || !txn.customerId) throw new Error('Enter a valid repayment in rupees and paise and select a customer');
+    const customers = await getAll<Customer>(KEYS.CUSTOMERS, storeId);
+    const transactions = await getAll<Transaction>(KEYS.TRANSACTIONS, storeId);
+    const beforeCustomers = snapshot(customers), beforeTransactions = snapshot(transactions);
+    const customer = customers.find(c => c.id === txn.customerId);
+    if (!customer) throw new Error('Customer not found');
+    if (amount > customer.totalOutstanding) throw new Error('Payment exceeds the outstanding balance');
+    customer.totalOutstanding = round2(customer.totalOutstanding - amount);
+    const transactionId = genId();
+    transactions.unshift({ ...txn, id: transactionId });
+    await commitLocalBatch(storeId, [
+        { key: key(KEYS.CUSTOMERS, storeId), before: beforeCustomers, after: customers },
+        { key: key(KEYS.TRANSACTIONS, storeId), before: beforeTransactions, after: transactions },
+    ]);
+    return transactionId;
+};
+
 export const getTransactions = async (limit = 50): Promise<Transaction[]> => {
     await seedDataIfNeeded();
     const txns = await getAll<Transaction>(KEYS.TRANSACTIONS);
@@ -356,16 +432,22 @@ export const getPurchase = async (purchaseId: string): Promise<Purchase | null> 
 
 export const createPurchase = async (input: NewPurchase, createdBy: string): Promise<NewPurchaseResult> => {
     if (!input.items.length) throw new Error('Add at least one item to the purchase');
-    const suppliers = await getAll<Supplier>(KEYS.SUPPLIERS);
+    const storeId = getActiveStoreId();
+    const suppliers = await getAll<Supplier>(KEYS.SUPPLIERS, storeId);
+    const beforeSuppliers = snapshot(suppliers);
     const supplier = suppliers.find(s => s.id === input.supplierId && s.isActive !== false);
     if (!supplier) throw new Error('Supplier not found');
-    const purchases = await getAll<Purchase>(KEYS.PURCHASES);
+    const purchases = await getAll<Purchase>(KEYS.PURCHASES, storeId);
+    const beforePurchases = snapshot(purchases);
     const invoiceNo = input.invoiceNo?.trim();
     if (invoiceNo && purchases.some(p => p.supplierId === supplier.id && (p.invoiceNo ?? '').trim().toLowerCase() === invoiceNo.toLowerCase())) {
         throw new Error(`Invoice ${invoiceNo} from ${supplier.name} is already entered`);
     }
 
-    const products = await getAll<Product>(KEYS.PRODUCTS);
+    const products = await getAll<Product>(KEYS.PRODUCTS, storeId);
+    const beforeProducts = snapshot(products);
+    const payments = await getAll<SupplierPayment>(KEYS.SUPPLIER_PAYMENTS, storeId);
+    const beforePayments = snapshot(payments);
     const now = new Date().toISOString();
     const purchaseItems: PurchaseItem[] = input.items.map(item => {
         if (!(item.qty > 0) || !(item.costPrice >= 0)) throw new Error(`Check quantity and cost for ${item.name || 'item'}`);
@@ -388,7 +470,7 @@ export const createPurchase = async (input: NewPurchase, createdBy: string): Pro
         const inputItem = input.items[i];
         const existing = products.find(p => p.id === purchased.productId);
         if (existing) {
-            existing.currentStock = round2(existing.currentStock + purchased.qty);
+            existing.currentStock = Math.round((existing.currentStock + purchased.qty) * 1000) / 1000;
             existing.purchasePrice = purchased.costPrice;
             existing.gstPercent = purchased.gstPercent as Product['gstPercent'];
             existing.supplierId = supplier.id;
@@ -411,7 +493,11 @@ export const createPurchase = async (input: NewPurchase, createdBy: string): Pro
     const discount = round2(Math.max(0, input.discount ?? 0));
     const grandTotal = round2(subtotal + totalGst + otherCharges - discount);
     if (grandTotal < 0) throw new Error('Discount is more than the purchase total');
-    const amountPaid = round2(Math.min(Math.max(0, input.amountPaid ?? 0), grandTotal));
+    const requestedPayment = input.amountPaid ?? 0;
+    if (!Number.isFinite(requestedPayment) || requestedPayment < 0 || requestedPayment > grandTotal) {
+        throw new Error('Amount paid must be between zero and the purchase total');
+    }
+    const amountPaid = round2(requestedPayment);
     const paymentStatus = amountPaid >= grandTotal ? 'paid' : amountPaid > 0 ? 'partial' : 'unpaid';
     const purchaseId = genId();
     const purchase: Purchase = {
@@ -423,17 +509,18 @@ export const createPurchase = async (input: NewPurchase, createdBy: string): Pro
 
     supplier.totalDue = round2(Math.max(0, supplier.totalDue + grandTotal - amountPaid));
     purchases.unshift(purchase);
-    await Promise.all([
-        saveAll(KEYS.PRODUCTS, products), saveAll(KEYS.SUPPLIERS, suppliers), saveAll(KEYS.PURCHASES, purchases),
-    ]);
     if (amountPaid > 0) {
-        const payments = await getAll<SupplierPayment>(KEYS.SUPPLIER_PAYMENTS);
         payments.unshift({
             id: genId(), supplierId: supplier.id, purchaseId, amount: amountPaid,
             mode: input.paymentMode ?? 'CASH', note: 'Paid at purchase', paidBy: createdBy, paidAt: now,
         });
-        await saveAll(KEYS.SUPPLIER_PAYMENTS, payments);
     }
+    await commitLocalBatch(storeId, [
+        { key: key(KEYS.PRODUCTS, storeId), before: beforeProducts, after: products },
+        { key: key(KEYS.SUPPLIERS, storeId), before: beforeSuppliers, after: suppliers },
+        { key: key(KEYS.PURCHASES, storeId), before: beforePurchases, after: purchases },
+        { key: key(KEYS.SUPPLIER_PAYMENTS, storeId), before: beforePayments, after: payments },
+    ]);
     return { id: purchaseId, purchaseNo: purchase.purchaseNo, grandTotal, amountPaid, paymentStatus, items: purchaseItems };
 };
 
@@ -467,12 +554,15 @@ export const recordSupplierPayment = async (opts: {
     supplierId: string; amount: number; mode: string; purchaseId?: string | null;
     reference?: string; note?: string; paidBy: string;
 }): Promise<number> => {
+    const storeId = getActiveStoreId();
     const amount = round2(opts.amount);
     if (!(amount > 0)) throw new Error('Enter an amount more than 0');
-    const suppliers = await getAll<Supplier>(KEYS.SUPPLIERS);
+    const suppliers = await getAll<Supplier>(KEYS.SUPPLIERS, storeId);
+    const beforeSuppliers = snapshot(suppliers);
     const supplier = suppliers.find(s => s.id === opts.supplierId);
     if (!supplier) throw new Error('Supplier not found');
-    const purchases = await getAll<Purchase>(KEYS.PURCHASES);
+    const purchases = await getAll<Purchase>(KEYS.PURCHASES, storeId);
+    const beforePurchases = snapshot(purchases);
     if (amount > supplier.totalDue + 0.009) throw new Error(`Only ₹${supplier.totalDue.toFixed(2)} is due to ${supplier.name}`);
 
     if (opts.purchaseId) {
@@ -495,14 +585,17 @@ export const recordSupplierPayment = async (opts: {
         }
     }
     supplier.totalDue = Math.max(0, round2(supplier.totalDue - amount));
-    const payments = await getAll<SupplierPayment>(KEYS.SUPPLIER_PAYMENTS);
+    const payments = await getAll<SupplierPayment>(KEYS.SUPPLIER_PAYMENTS, storeId);
+    const beforePayments = snapshot(payments);
     payments.unshift({
         id: genId(), supplierId: supplier.id, purchaseId: opts.purchaseId ?? null, amount,
         mode: opts.mode, reference: opts.reference || null, note: opts.note || null,
         paidBy: opts.paidBy, paidAt: new Date().toISOString(),
     });
-    await Promise.all([
-        saveAll(KEYS.PURCHASES, purchases), saveAll(KEYS.SUPPLIERS, suppliers), saveAll(KEYS.SUPPLIER_PAYMENTS, payments),
+    await commitLocalBatch(storeId, [
+        { key: key(KEYS.PURCHASES, storeId), before: beforePurchases, after: purchases },
+        { key: key(KEYS.SUPPLIERS, storeId), before: beforeSuppliers, after: suppliers },
+        { key: key(KEYS.SUPPLIER_PAYMENTS, storeId), before: beforePayments, after: payments },
     ]);
     return supplier.totalDue;
 };

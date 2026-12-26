@@ -117,12 +117,14 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     udhaar: parseFloat(splitText.udhaar) || 0,
   };
   const [loading, setLoading]                 = useState(false);
+  const [saveNeedsReview, setSaveNeedsReview] = useState(false);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [receipt, setReceipt]                 = useState<SaleResult | null>(null);
   const [showReceipt, setShowReceipt]         = useState(false);
   const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
   const [scanToast, setScanToast]             = useState<string | null>(null);
   const paramsApplied = useRef(false);
+  const checkoutInFlight = useRef(false);
   const draftBillNo = useRef(`DRAFT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
 
   useEffect(() => {
@@ -277,13 +279,15 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   }, []);
 
   const clearCart = useCallback(() => {
-    setCart([]); setQuantityDrafts({}); setSearch(''); setDiscountText(''); setSelectedCustomer(null);
+    setCart([]); setQuantityDrafts({}); setSaveNeedsReview(false); setSearch(''); setDiscountText(''); setSelectedCustomer(null);
     setPayment('CASH'); setOrderType('in_store');
     setSplitText({ cash: '', upi: '', card: '', udhaar: '' });
   }, []);
 
   // ── Checkout ───────────────────────────────────────────────────────────────
   const handleCheckout = useCallback(async () => {
+    if (checkoutInFlight.current) return;
+    if (saveNeedsReview) { Alert.alert('Check bill history', 'A previous save may have completed during recovery. Check bill history before clearing this cart or trying again.'); return; }
     if (cart.length === 0) { Alert.alert('Empty cart', 'Add items to the cart first.'); return; }
     if (cart.some(item => quantityDrafts[item.productId] !== undefined && (!/^\d+(?:\.\d{1,3})?$/.test(quantityDrafts[item.productId]) || Number(quantityDrafts[item.productId]) <= 0))) { Alert.alert('Invalid quantity', 'Enter a quantity greater than zero with up to 3 decimal places.'); return; }
     const invoiceTax = computeTax(cart, {
@@ -307,6 +311,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         return;
       }
     }
+    checkoutInFlight.current = true;
     setLoading(true);
     try {
       const input: SaleInput = {
@@ -326,11 +331,13 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
       setReceipt(result);
       setShowReceipt(true);
     } catch (err) {
+      setSaveNeedsReview(true);
       Alert.alert('Checkout failed', err instanceof Error ? err.message : 'Unknown error');
     } finally {
+      checkoutInFlight.current = false;
       setLoading(false);
     }
-  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName, activeStore.gstin, quantityDrafts]);
+  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName, activeStore.gstin, quantityDrafts, saveNeedsReview]);
 
   /** Build a consistent InvoiceData object from current receipt state */
   const buildInvoiceData = useCallback((): InvoiceData | null => {
