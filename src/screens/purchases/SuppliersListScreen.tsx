@@ -57,7 +57,7 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
     return suppliers.filter(s =>
       s.name.toLowerCase().includes(q) ||
       (s.phone ?? '').includes(q) ||
-      (s.gstin ?? '').toLowerCase().includes(q));
+      (s.gstNumber ?? '').toLowerCase().includes(q));
   }, [suppliers, search]);
 
   const openAdd = useCallback(() => {
@@ -68,7 +68,7 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
 
   const openEdit = useCallback((s: Supplier) => {
     setEditing(s);
-    setName(s.name); setPhone(s.phone ?? ''); setGstin(s.gstin ?? ''); setAddress(s.address ?? '');
+    setName(s.name); setPhone(s.phone ?? ''); setGstin(s.gstNumber ?? ''); setAddress(s.address ?? '');
     setShowForm(true);
   }, []);
 
@@ -78,9 +78,13 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
     try {
       const data: SupplierInput = {
         name: name.trim(),
-        phone: phone.trim() || undefined,
-        gstin: gstin.trim() || undefined,
-        address: address.trim() || undefined,
+        phone: phone.trim(),
+        gstNumber: gstin.trim() || null,
+        address: address.trim(),
+        city: editing?.city ?? '',
+        paymentTerms: editing?.paymentTerms ?? 'cash',
+        creditDays: editing?.creditDays ?? 0,
+        notes: editing?.notes,
       };
       if (editing) {
         await updateSupplier(editing.id, data);
@@ -161,7 +165,7 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
                 <Text style={styles.cardName}>{s.name}</Text>
                 <Text style={styles.cardSub}>
                   {s.phone ?? ''}
-                  {s.gstin ? ` · ${s.gstin}` : ''}
+                  {s.gstNumber ? ` · ${s.gstNumber}` : ''}
                 </Text>
                 {s.address ? <Text style={styles.cardAddr}>{s.address}</Text> : null}
               </View>
@@ -223,12 +227,12 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
 const styles = StyleSheet.create({
   container:    { flex: 1, backgroundColor: '#f8f9fa' },
   center:       { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header:       { backgroundColor: '#3B5BDB', paddingHorizontal: 16, paddingVertical: 14, paddingTop: 20, flexDirection: 'row', alignItems: 'center' },
+  header:       { backgroundColor: '#3B5BDB', paddingHorizontal: 16, paddingVertical: 14, paddingTop: 20, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   backBtn:      { color: '#fff', fontSize: 16 },
   headerTitle:  { fontSize: 20, fontWeight: '700', color: '#fff' },
   headerSub:    { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   toolbar:      { flexDirection: 'row', padding: 10, gap: 8, backgroundColor: '#fff', borderBottomWidth: 0.5, borderBottomColor: '#eee' },
-  searchInput:  { flex: 1, height: 36, backgroundColor: '#f2f2f2', borderRadius: 8, paddingHorizontal: 12, fontSize: 14, color: '#333' },
+  searchInput:  { flex: 1, minHeight: 48, minWidth: 0, paddingVertical: 10, backgroundColor: '#f2f2f2', borderRadius: 8, paddingHorizontal: 12, fontSize: 14, color: '#333' },
   addBtn:       { backgroundColor: '#2f9e44', borderRadius: 8, paddingHorizontal: 16, justifyContent: 'center' },
   addBtnText:   { color: '#fff', fontWeight: '600', fontSize: 14 },
   card:         { flexDirection: 'row', backgroundColor: '#fff', marginHorizontal: 10, marginTop: 8, borderRadius: 10, padding: 14, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, elevation: 1 },

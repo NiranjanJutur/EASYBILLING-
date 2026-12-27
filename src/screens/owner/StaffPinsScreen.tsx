@@ -4,6 +4,7 @@
  * Uses `setStaffPin(ownerPin, role, newPin)` which is an atomic
  * Supabase RPC that verifies the caller is an owner first.
  */
+import KeyboardForm from '../../components/KeyboardForm';
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
@@ -12,7 +13,7 @@ import {
 import { COLORS, SPACING, RADIUS, FONT_SIZE, FONT_WEIGHT } from '../../config/theme';
 import { setStaffPin } from '../../services/firebase/firestoreService';
 import type { StaffRole } from '../../models/Staff';
-import { ROLE_LABELS } from '../../models/Staff';
+import { isStaffPin, ROLE_LABELS } from '../../models/Staff';
 
 const ROLES: { role: StaffRole; icon: string; desc: string }[] = [
   { role: 'OWNER',         icon: '👑', desc: 'Full access to everything' },
@@ -39,8 +40,8 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
   const handleSave = useCallback(async () => {
     if (!selectedRole) return;
-    if (ownerPin.length < 4)        { Alert.alert('Error', 'Enter your owner PIN (4+ digits)'); return; }
-    if (newPin.length < 4)          { Alert.alert('Error', 'New PIN must be at least 4 digits'); return; }
+    if (!isStaffPin(ownerPin))      { Alert.alert('Error', 'Enter your four-digit owner PIN'); return; }
+    if (!isStaffPin(newPin))        { Alert.alert('Error', 'New PIN must be four digits'); return; }
     if (newPin !== confirmPin)      { Alert.alert('Error', 'PINs do not match'); return; }
     if (newPin === ownerPin && selectedRole !== 'OWNER') {
       Alert.alert('Warning', 'New PIN is the same as the owner PIN. Use a different PIN for security.');
@@ -64,7 +65,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   }, [selectedRole, ownerPin, newPin, confirmPin]);
 
   return (
-    <View style={styles.container}>
+    <KeyboardForm style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation?.goBack()}>
@@ -76,7 +77,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: SPACING.LG, paddingBottom: 100 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentContainerStyle={{ padding: SPACING.LG, paddingBottom: 100 }}>
         {/* Success banner */}
         {success && (
           <View style={styles.successBanner}>
@@ -122,7 +123,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               placeholderTextColor="#aaa"
               secureTextEntry
               keyboardType="number-pad"
-              maxLength={8}
+              maxLength={4}
             />
 
             <Text style={styles.inputLabel}>New PIN for {ROLE_LABELS[selectedRole]}</Text>
@@ -130,11 +131,11 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               style={styles.pinInput}
               value={newPin}
               onChangeText={setNewPin}
-              placeholder="New PIN (4+ digits)"
+              placeholder="New PIN (four digits)"
               placeholderTextColor="#aaa"
               secureTextEntry
               keyboardType="number-pad"
-              maxLength={8}
+              maxLength={4}
             />
 
             <Text style={styles.inputLabel}>Confirm new PIN</Text>
@@ -146,7 +147,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               placeholderTextColor="#aaa"
               secureTextEntry
               keyboardType="number-pad"
-              maxLength={8}
+              maxLength={4}
             />
 
             <View style={styles.formActions}>
@@ -174,13 +175,11 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
           <Text style={styles.infoText}>
             • Each role has one PIN per store{'\n'}
             • Only the owner can change PINs{'\n'}
-            • PINs must be at least 4 digits{'\n'}
-            • After 5 wrong attempts, login is locked for 15 minutes{'\n'}
-            • Changing a PIN logs out that role on all devices
+            • PINs must be four digits
           </Text>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardForm>
   );
 };
 

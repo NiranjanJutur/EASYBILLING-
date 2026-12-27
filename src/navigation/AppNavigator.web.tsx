@@ -1,3 +1,4 @@
+import MobileTabBar from '../components/MobileTabBar';
 import React from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -23,6 +24,7 @@ import NewPurchaseScreen from '../screens/purchases/NewPurchaseScreen';
 import PurchaseDetailScreen from '../screens/purchases/PurchaseDetailScreen';
 import SuppliersListScreen from '../screens/purchases/SuppliersListScreen';
 import StaffPinsScreen from '../screens/owner/StaffPinsScreen';
+import ShopBackupScreen from '../screens/owner/ShopBackupScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -42,7 +44,7 @@ const TAB_ICONS: Record<string, string> = {
 const getTabOptions = (t: any, routeName: string, isDesktop: boolean) => ({
     tabBarActiveTintColor: COLORS.PRIMARY,
     tabBarInactiveTintColor: '#6c7a89',
-    tabBarLabel: t?.tabs?.[routeName.toLowerCase()] || routeName,
+    tabBarLabel: (t?.tabs?.[routeName.toLowerCase()] || (routeName === 'purchases' ? 'Purchases' : routeName)).replace(/^[^\p{L}]+/u, ''),
     tabBarIcon: ({ color, size, focused }: any) => (
         <Text style={{ fontSize: size + (focused ? 2 : 0) }}>
             {TAB_ICONS[routeName.toLowerCase()] || '⚪'}
@@ -103,14 +105,14 @@ const navItemsForRole = (role: string) => NAV_ITEMS[role] || NAV_ITEMS.CASHIER;
 const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="godown" component={GodownScreen} options={hideOnMobile(isDesktop)} />
             <Tab.Screen name="billing" component={BillingScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
             <Tab.Screen name="customers" component={CustomersScreen} />
-            <Tab.Screen name="dashboard" component={OwnerDashboard} options={hideOnMobile(isDesktop)} />
+            <Tab.Screen name="dashboard" component={OwnerDashboard} />
         </Tab.Navigator>
     );
 };
@@ -118,7 +120,7 @@ const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
 const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="billing" component={BillingScreen} />
@@ -130,7 +132,7 @@ const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; 
 const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
@@ -143,7 +145,7 @@ const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
 const AccountantTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="dashboard" component={AccountantDashboard} />
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="customers" component={CustomersScreen} />
@@ -174,7 +176,7 @@ const TabNavigator = ({ role, lang }: { role: string; lang: Language }) => {
     );
 };
 
-const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; onLogout: () => void }) => {
+const AppNavigator = ({ role, lang }: { role: string; lang: Language }) => {
     return (
         <NavigationContainer>
             <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' as any }}>
@@ -185,7 +187,10 @@ const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; 
                 <Stack.Screen name="NewPurchase" component={NewPurchaseScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="PurchaseDetail" component={PurchaseDetailScreen} options={{ headerShown: false }} />
                 <Stack.Screen name="SuppliersList" component={SuppliersListScreen} options={{ headerShown: false }} />
-                <Stack.Screen name="StaffPins" component={StaffPinsScreen} options={{ headerShown: false }} />
+                {role === ROLES.OWNER && <>
+                    <Stack.Screen name="StaffPins" component={StaffPinsScreen} options={{ headerShown: false }} />
+                    <Stack.Screen name="ShopBackup" component={ShopBackupScreen} options={{ headerShown: true, title: 'Shop backup' }} />
+                </>}
             </Stack.Navigator>
         </NavigationContainer>
     );

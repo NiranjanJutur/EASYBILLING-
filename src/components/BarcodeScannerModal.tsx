@@ -7,10 +7,28 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Vibration,
+  Linking,
 } from 'react-native';
 import { CodeScanner } from 'react-native-vision-camera-barcode-scanner';
 import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 import { COLORS, RADIUS, SPACING } from '../config/theme';
+
+const BARCODE_FORMATS: Array<'all-formats'> = ['all-formats'];
+
+class ScannerErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { console.warn('[BarcodeScanner] Camera failed:', error.message); }
+  render() {
+    if (this.state.failed) {
+      return <View style={styles.permissionBox}><Text style={styles.permissionTitle}>Camera could not start</Text><Text style={styles.permissionDesc}>Close the scanner and try again, or enter the barcode manually.</Text></View>;
+    }
+    return this.props.children;
+  }
+}
 
 export interface BarcodeScannerModalProps {
   visible: boolean;
@@ -30,24 +48,31 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const device = useCameraDevice('back');
   const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
   const [scannedBadge, setScannedBadge] = useState<string | null>(null);
+  const [scannerError, setScannerError] = useState<string | null>(null);
   const lastScanned = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
-  useEffect(() => {
-    if (visible && !hasPermission && canRequestPermission) {
-      requestPermission().catch(() => undefined);
+  const handlePermission = async () => {
+    setScannerError(null);
+    try {
+      if (canRequestPermission) await requestPermission();
+      else await Linking.openSettings();
+    } catch {
+      setScannerError('Camera settings could not be opened. Close the scanner and enter the barcode manually.');
     }
-  }, [visible, hasPermission, canRequestPermission, requestPermission]);
+  };
 
   useEffect(() => {
     if (!visible) {
       setScannedBadge(null);
+      setScannerError(null);
       lastScanned.current = { code: '', at: 0 };
     }
   }, [visible]);
 
   const handleBarcodeScanned = (codes: Array<{ rawValue?: string }>) => {
-      const value = codes[0]?.rawValue?.trim();
+      const value = codes.find(code => code.rawValue?.trim())?.rawValue?.trim();
       if (!value) return;
+      setScannerError(null);
 
       const now = Date.now();
       // Cooldown: Ignore same code within 1500ms
@@ -100,15 +125,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               <Text style={styles.permissionDesc}>
                 ShopLedger uses your device camera for instant offline barcode scanning at checkout.
               </Text>
-              {canRequestPermission ? (
-                <TouchableOpacity style={styles.allowButton} onPress={() => requestPermission()}>
-                  <Text style={styles.allowButtonText}>Allow Camera Access</Text>
-                </TouchableOpacity>
-              ) : (
+              {!canRequestPermission && (
                 <Text style={styles.permissionWarning}>
-                  Permission was denied. Please enable camera permissions in your device Settings.
+                  Camera access is off. Enable it in Settings or close the scanner to enter the barcode manually.
                 </Text>
               )}
+              <TouchableOpacity style={styles.allowButton} onPress={handlePermission} accessibilityRole="button">
+                <Text style={styles.allowButtonText}>{canRequestPermission ? 'Allow camera access' : 'Open settings'}</Text>
+              </TouchableOpacity>
+              {scannerError ? <Text style={styles.permissionWarning}>{scannerError}</Text> : null}
             </View>
           ) : !device ? (
             <View style={styles.permissionBox}>
@@ -117,15 +142,17 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 No rear camera is available on this device. You can still enter or search barcodes manually.
               </Text>
             </View>
-          ) : (
+          ) : visible ? (
             <>
-              <CodeScanner
-                style={StyleSheet.absoluteFill}
-                isActive={visible}
-                barcodeFormats={['all-formats']}
-                onBarcodeScanned={handleBarcodeScanned}
-                onError={() => undefined}
-              />
+              <ScannerErrorBoundary>
+                <CodeScanner
+                  style={StyleSheet.absoluteFill}
+                  isActive={visible}
+                  barcodeFormats={BARCODE_FORMATS}
+                  onBarcodeScanned={handleBarcodeScanned}
+                  onError={error => setScannerError(error.message || 'Unable to scan. Please check the camera and try again.')}
+                />
+              </ScannerErrorBoundary>
 
               {/* Viewfinder Overlay with Flutter-style Reticle */}
               <View style={styles.overlay} pointerEvents="none">
@@ -143,7 +170,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   <View style={styles.laserLine} />
                 </View>
 
-                {scannedBadge ? (
+                {scannerError ? (
+                  <Text style={styles.hintText}>Scanner error: {scannerError}</Text>
+                ) : scannedBadge ? (
                   <View style={styles.scannedBadge}>
                     <Text style={styles.scannedBadgeText}>✓ Scanned: {scannedBadge}</Text>
                   </View>
@@ -152,7 +181,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 )}
               </View>
             </>
-          )}
+          ) : null}
         </View>
 
         {/* Footer */}

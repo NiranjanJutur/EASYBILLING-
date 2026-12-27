@@ -32,16 +32,14 @@ export interface StoreConfig {
 export const STORES: StoreConfig[] = [
   {
     id: 'sms',
-    name: 'Demo Store',
-    nameKn: 'ಡೆಮೊ ಅಂಗಡಿ',
+    name: 'Your shop',
     icon: '🏪',
-    gstin: '29ABCDE1234F1Z5',
-    phone: '+91 90000 00000',
-    email: 'hello@example.com',
-    address: '123 Market Road, Bengaluru, Karnataka 560001, India',
-    pincode: '560001',
+    gstin: '',
+    phone: '',
+    email: '',
+    address: '',
+    pincode: '',
     color: '#2E7D32',
-    upiId: 'demostore@upi',
   },
 ];
 

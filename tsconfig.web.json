@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "moduleSuffixes": [".web", ".native", ""]
+  },
+  "include": [
+    "src/App.web.tsx",
+    "src/**/*.web.ts",
+    "src/**/*.web.tsx",
+    "src/types/**/*.d.ts",
+    "vite.config.ts",
+    "vite.config.web.ts"
+  ]
+}

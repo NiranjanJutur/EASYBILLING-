@@ -136,7 +136,7 @@ const AddCustomerModal = ({
                         <Text style={styles.title}>Add Customer</Text>
                         <TouchableOpacity onPress={onClose}><Text style={styles.closeBtn}>✕</Text></TouchableOpacity>
                     </View>
-                    <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
+                    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" style={styles.form} showsVerticalScrollIndicator={false}>
 
                         {/* Photo Picker */}
                         <TouchableOpacity style={styles.photoPicker} onPress={handlePickPhoto}>

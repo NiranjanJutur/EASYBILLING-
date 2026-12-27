@@ -148,7 +148,7 @@ const AddProductModal = ({
                         </TouchableOpacity>
                     </View>
 
-                    <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
+                    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" style={styles.form} showsVerticalScrollIndicator={false}>
                         {/* Name */}
                         <Text style={styles.label}>Product Name *</Text>
                         <TextInput
@@ -190,7 +190,7 @@ const AddProductModal = ({
 
                         {/* Category */}
                         <Text style={styles.label}>Category *</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" horizontal showsHorizontalScrollIndicator={false}>
                             <View style={styles.chipRow}>
                                 {PRESET_CATEGORIES.map(c => (
                                     <TouchableOpacity
@@ -221,7 +221,7 @@ const AddProductModal = ({
                         {/* Unit (variety) */}
                         <Text style={styles.label}>Unit / Variety *</Text>
                         <Text style={styles.sectionHint}>Choose how this product is measured or sold</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" horizontal showsHorizontalScrollIndicator={false}>
                             <View style={styles.chipRow}>
                                 {PRESET_UNITS.map(u => (
                                     <TouchableOpacity

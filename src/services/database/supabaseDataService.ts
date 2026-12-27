@@ -14,6 +14,7 @@ import type {
   NewPurchase, NewPurchaseResult, PurchasePaymentStatus,
 } from '../../models/Supplier';
 import type { StaffRole } from '../../models/Staff';
+import { isStaffPin, isLegacyDefaultPin } from '../../models/Staff';
 import { getActiveStoreId } from '../activeStoreId';
 
 /**
@@ -213,6 +214,8 @@ function rowToTransaction(t: Record<string, any>): Transaction {
     paymentSplit:    t.payment_split || undefined,
     customerId:      t.customer_id || undefined,
     customerName:    t.customer_name || undefined,
+    customerGstNumber: t.customer_gst_number || undefined,
+    discountAmount: Number(t.discount_amount) || 0,
     cashierId:       t.cashier_id,
     cashierName:     t.cashier_name || undefined,
     orderType:       (t.order_type || 'in_store') as Transaction['orderType'],
@@ -251,6 +254,7 @@ export const addProduct = async (product: Omit<Product, 'id'>, id?: string): Pro
     .select('id')
     .single();
   if (error) fail(error);
+  if (!data) throw new Error('Product save returned no record');
   return data.id;
 };
 
@@ -320,6 +324,7 @@ export const addCustomer = async (customer: Omit<Customer, 'id'>, id?: string): 
   const { data, error } = await supabase
     .from('customers').insert([row]).select('id').single();
   if (error) fail(error);
+  if (!data) throw new Error('Customer save returned no record');
   return data.id;
 };
 
@@ -359,6 +364,14 @@ export const updateCustomerBalance = async (
 
 // ─── Transactions ─────────────────────────────────────────────────────────────
 
+export const recordCustomerRepayment = async (txn: Omit<Transaction, 'id'>, clientRef: string): Promise<string> => {
+  const { data, error } = await supabase.rpc('record_customer_repayment', {
+    p_store_id: getActiveStoreId(), p_txn: transactionToRow(txn), p_client_ref: clientRef,
+  });
+  if (error) fail(error);
+  return String(data);
+};
+
 export const addTransaction = async (txn: Omit<Transaction, 'id'>, id?: string): Promise<string> => {
   const row = attachStoreId(transactionToRow(txn));
   if (id) row.id = id;
@@ -377,6 +390,7 @@ export const addTransaction = async (txn: Omit<Transaction, 'id'>, id?: string):
       .select('id')
       .single();
     if (e2) fail(e2);
+    if (!d2) throw new Error('Transaction save returned no record');
     return d2.id;
   }
   return data.id;
@@ -444,15 +458,23 @@ export interface StaffLoginResult {
   error?: string;
   attemptsLeft?: number;
   locked?: boolean;
+  requiresPinChange?: boolean;
 }
 
 export const staffLogin = async (storeId: string, pin: string): Promise<StaffLoginResult> => {
+  if (!isStaffPin(pin)) return { ok: false, error: 'PIN must be 4 digits' };
   const { data, error } = await supabase.rpc('staff_login', { p_store_id: storeId, p_pin: pin });
   if (error) fail(error);
-  return data as StaffLoginResult;
+  const result = data as StaffLoginResult;
+  if (!result.ok || !isLegacyDefaultPin(pin)) return result;
+  return result.role === 'OWNER'
+    ? { ...result, requiresPinChange: true }
+    : { ok: false, error: 'Ask the owner to set a new staff PIN' };
 };
 
 export const setStaffPin = async (ownerPin: string, role: StaffRole, newPin: string): Promise<void> => {
+  if (!isStaffPin(ownerPin) || !isStaffPin(newPin)) throw new Error('PIN must be 4 digits');
+  if (isLegacyDefaultPin(newPin)) throw new Error('Choose a PIN that was not a default');
   const { data, error } = await supabase.rpc('set_staff_pin', {
     p_store_id: getActiveStoreId(),
     p_owner_pin: ownerPin,
@@ -470,7 +492,7 @@ export interface SaleLine {
   name: string;
   qty: number;
   unit: string;
-  /** Unit price before GST, after any customer-type discount. */
+  /** GST-inclusive selling price per unit. */
   price: number;
   gst: number;
 }
@@ -497,6 +519,7 @@ export interface SaleResult {
   grandTotal: number;
   udhaarAdded: number;
   customerName: string | null;
+  customerGstNumber?: string | null;
   stockWarnings: { name: string; had: number; sold: number }[];
   timestamp: string;
   /** True when saved on this device and waiting to sync (bill number is provisional). */
@@ -507,8 +530,8 @@ export interface SaleResult {
  * Saves the bill, reduces stock and adds Udhaar in ONE database transaction.
  * If anything fails, nothing is saved.
  */
-export const createSale = async (input: SaleInput, clientRef?: string): Promise<SaleResult> => {
-  const { data, error } = await supabase.rpc('create_sale', {
+export const createSale = async (input: SaleInput, clientRef?: string, calculation: 'legacy' | 'mrp' = 'mrp'): Promise<SaleResult> => {
+  const { data, error } = await supabase.rpc(calculation === 'legacy' ? 'create_sale' : 'create_sale_mrp', {
     p_store_id: getActiveStoreId(),
     p_items: input.items,
     p_payment_type: input.paymentType,
@@ -536,6 +559,7 @@ export const createSale = async (input: SaleInput, clientRef?: string): Promise<
     grandTotal: Number(r.grandTotal),
     udhaarAdded: Number(r.udhaarAdded),
     customerName: r.customerName ?? null,
+    customerGstNumber: r.customerGstNumber ?? null,
     stockWarnings: r.stockWarnings ?? [],
     timestamp: r.timestamp,
   };

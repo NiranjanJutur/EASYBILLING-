@@ -99,16 +99,11 @@ For multi-device synchronization:
 
 Review the SQL files in [`supabase/migrations/`](supabase/migrations/) for the complete schema and setup sequence. Do not commit `.env` or credentials.
 
-## Default local PINs
+## Staff PIN security
 
-| Role | PIN | Access |
-| --- | --- | --- |
-| Owner | `1990` | Full administrative access |
-| Cashier | `2001` | Billing and checkout |
-| Stock Manager | `1985` | Products, stock, and purchases |
-| Accountant | `1995` | Reports and compliance views |
+New local registrations use the owner's chosen PIN. The owner must set a separate PIN for each staff role in Staff PINs before that role can sign in.
 
-Complete the first-launch registration flow and replace the defaults before using the app in a real shop.
+**Existing installations may still contain the old, publicly known default staff PINs.** Change each role's PIN before using the app with real business data; this update does not automatically change existing credentials. PIN access and optional cloud synchronization have not been independently security audited. In sync mode, offline sign-in requires a successful online sign-in on that device first.
 
 ## Project structure
 

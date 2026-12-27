@@ -1,5 +1,7 @@
 import { supabase } from '../../config/supabase';
 import { getActiveStoreId } from '../activeStoreId';
+import { getCurrentStaff } from '../../context/SessionContext';
+import { PURCHASE_ROLES } from '../../models/Staff';
 import type { Product } from '../../models/Product';
 import { updateProduct } from './supabaseDataService';
 
@@ -32,14 +34,12 @@ export const getGodownProducts = async (): Promise<Product[]> => {
     .eq('store_id', 'godown')
     .order('name');
   
-  if (error) {
-    console.error('[Godown] getGodownProducts:', error.message);
-    return [];
-  }
+  if (error) throw new Error(error.message);
   return (data as Record<string, any>[]).map(rowToProduct);
 };
 
 export const addGodownProduct = async (product: Omit<Product, 'id'>): Promise<string> => {
+  requireStockAccess();
   const row = {
     name: product.name,
     category: product.category,
@@ -72,7 +72,8 @@ export const pullStockToLocalStore = async (
   godownProduct: Product,
   pullQty: number
 ): Promise<Product> => {
-  if (pullQty <= 0) throw new Error('Pull quantity must be greater than zero.');
+  requireStockAccess();
+  if (!Number.isFinite(pullQty) || pullQty <= 0) throw new Error('Pull quantity must be greater than zero.');
   const localStoreId = getActiveStoreId();
   if (localStoreId === 'godown') throw new Error('Cannot pull Godown stock into Godown itself.');
 
@@ -145,3 +146,10 @@ export const pullStockToLocalStore = async (
     };
   }
 };
+
+function requireStockAccess() {
+  const staff = getCurrentStaff();
+  if (!staff || staff.storeId !== getActiveStoreId() || !PURCHASE_ROLES.includes(staff.role)) {
+    throw new Error('Your role cannot move godown stock for this store');
+  }
+}

@@ -93,6 +93,7 @@ export function buildTextMessage(opts: ShareOptions): string {
     paymentSplit: inv.paymentSplit,
     billerName: inv.billerName,
     upiId: inv.storeInfo?.upiId,
+    storeInfo: inv.storeInfo,
   };
   return buildBillMessage(data);
 }
@@ -135,9 +136,10 @@ export function shareViaWhatsApp(opts: ShareOptions, customerPhone?: string): vo
 
 /** 5. Web Share API → clipboard fallback */
 export async function shareViaNativeShare(opts: ShareOptions): Promise<'shared' | 'copied' | 'unavailable'> {
-  const message = buildTextMessage(opts);
-  const title   = `Invoice ${opts.invoiceData.billNo}`;
+  return shareBillText(`Invoice ${opts.invoiceData.billNo}`, buildTextMessage(opts));
+}
 
+export async function shareBillText(title: string, message: string): Promise<'shared' | 'copied' | 'unavailable'> {
   if (Platform.OS !== 'web') {
     // Android: use react-native Share
     const { Share } = require('react-native');

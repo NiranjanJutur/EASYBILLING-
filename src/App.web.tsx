@@ -16,7 +16,6 @@ const AppInner = () => {
     const { activeStore, setActiveStore, stores, reloadStore } = useStore();
     const [lang, setLang] = useState<Language>('en');
     const [registered, setRegistered] = useState<boolean | null>(null);
-    const [showRegister, setShowRegister] = useState(false);
     const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Check registration status on launch
@@ -39,7 +38,6 @@ const AppInner = () => {
     const handleRegistrationComplete = async () => {
         await reloadStore();
         setRegistered(true);
-        setShowRegister(false);
     };
 
     // Every query is scoped to the logged-in staff member's store.
@@ -83,13 +81,12 @@ const AppInner = () => {
 
     return (
         <View style={styles.container}>
-            {!registered || showRegister ? (
+            {!registered ? (
                 <RegisterScreen onComplete={handleRegistrationComplete} />
             ) : !staff ? (
                 <LoginScreen
                     onLogin={login}
                     onLangChange={setLang}
-                    onRegisterPress={() => setShowRegister(true)}
                 />
             ) : (
                 <AppNavigator role={staff.role} lang={lang} />

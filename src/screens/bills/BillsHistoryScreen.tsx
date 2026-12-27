@@ -1,15 +1,17 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
     View, Text, StyleSheet, FlatList, TouchableOpacity,
-    TextInput, RefreshControl, Modal, ScrollView, Share, Alert, ActivityIndicator,
+    TextInput, RefreshControl, Modal, ScrollView, Alert, ActivityIndicator,
 } from 'react-native';
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { getTransactions } from '../../services/firebase/firestoreService';
-import { Transaction } from '../../models/Transaction';
+import { isSale, Transaction } from '../../models/Transaction';
 import { formatCurrency } from '../../utils/billingUtils';
 import { useStore } from '../../context/StoreContext';
 import { generateGSTBillPDF } from '../../services/pdf/pdfService';
+import { computeTax, invoiceMatchesCharge } from '../../services/billing/taxCalc';
 import { buildBillMessage, shareNativePDF } from '../../services/whatsapp/whatsappService';
+import { shareBillText } from '../../services/billing/billShareService';
 
 const PAYMENT_COLORS: Record<string, string> = {
     CASH: '#27ae60', UPI: COLORS.PRIMARY, CARD: '#2980B9',
@@ -20,6 +22,7 @@ const PAYMENT_COLORS: Record<string, string> = {
 const BillReceiptModal = ({
     bill, onClose, onShare, onPdf, pdfLoading,
 }: { bill: Transaction | null; onClose: () => void; onShare: () => void; onPdf: () => void; pdfLoading: boolean }) => {
+    const { activeStore } = useStore();
     if (!bill) return null;
     const paidColor = PAYMENT_COLORS[bill.paymentType] || COLORS.TEXT_DIM;
     return (
@@ -28,8 +31,8 @@ const BillReceiptModal = ({
                 <View style={receipt.sheet}>
                     {/* Receipt header */}
                     <View style={receipt.storeHeader}>
-                        <Text style={receipt.storeName}>🏪 Demo Store</Text>
-                        <Text style={receipt.storeAddr}>Your trusted neighborhood store</Text>
+                        <Text style={receipt.storeName}>{activeStore.name}</Text>
+                        {activeStore.address ? <Text style={receipt.storeAddr}>{activeStore.address}</Text> : null}
                         <View style={receipt.divider} />
                         <Text style={receipt.billNoText}>{bill.billNo}</Text>
                         <Text style={receipt.dateText}>
@@ -164,14 +167,19 @@ const BillsHistoryScreen = () => {
     const [search, setSearch] = useState('');
     const [refreshing, setRefreshing] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
     const [selectedBill, setSelectedBill] = useState<Transaction | null>(null);
     const [payFilter, setPayFilter] = useState<string>('ALL');
     const [pdfLoading, setPdfLoading] = useState(false);
 
     const load = useCallback(async () => {
-        const txns = await getTransactions(500);
-        setAllBills(txns);
-        setLoading(false);
+        setLoadError('');
+        try {
+            const txns = (await getTransactions(500)).filter(isSale);
+            setAllBills(txns);
+        } catch {
+            setLoadError('Could not load bills. Your saved bills have not been changed. Please retry.');
+        } finally { setLoading(false); }
     }, []);
 
     useEffect(() => { load(); }, [load]);
@@ -206,8 +214,13 @@ const BillsHistoryScreen = () => {
             paymentSplit: selectedBill.paymentSplit,
             billerName: selectedBill.cashierName ?? selectedBill.cashierId,
             upiId: activeStore.upiId,
+            storeInfo: activeStore,
         });
-        try { await Share.share({ title: `Bill ${selectedBill.billNo}`, message }); }
+        try {
+            const result = await shareBillText(`Bill ${selectedBill.billNo}`, message);
+            if (result === 'copied') Alert.alert('Bill copied', 'Paste it into a message to share it.');
+            if (result === 'unavailable') Alert.alert('Share unavailable', 'Try the PDF option instead.');
+        }
         catch { Alert.alert('Share unavailable', 'Could not open the share options.'); }
     }, [selectedBill, activeStore]);
 
@@ -215,11 +228,27 @@ const BillsHistoryScreen = () => {
         if (!selectedBill) return;
         setPdfLoading(true);
         try {
+            const tax = computeTax(selectedBill.items, {
+                discountRupees: selectedBill.discountAmount ?? 0,
+                storeGstin: activeStore.gstin,
+                customerGstin: selectedBill.customerGstNumber ?? undefined,
+            });
+            if (!invoiceMatchesCharge(tax.grandTotal, selectedBill.grandTotal) || Math.abs(tax.totalTax - selectedBill.totalGST) > 0.011) {
+                throw new Error('This older bill uses a different calculation. Share the saved text receipt instead.');
+            }
             const path = await generateGSTBillPDF({
-                ...selectedBill,
-                discount: selectedBill.discountAmount ?? 0,
-                customerGstNumber: selectedBill.customerGstNumber,
-            }, activeStore.name, activeStore);
+                billNo: selectedBill.billNo,
+                timestamp: selectedBill.timestamp,
+                customerName: selectedBill.customerName ?? 'Walk-in',
+                customerGstin: selectedBill.customerGstNumber,
+                billerName: selectedBill.cashierName,
+                orderType: selectedBill.orderType,
+                paymentType: selectedBill.paymentType,
+                paymentSplit: selectedBill.paymentSplit,
+                tax,
+                storeName: activeStore.name,
+                storeInfo: activeStore,
+            });
             if (!path) throw new Error('The PDF could not be created.');
             await shareNativePDF(path, selectedBill.billNo, selectedBill.customerName ?? '');
         } catch (error) {
@@ -263,7 +292,7 @@ const BillsHistoryScreen = () => {
 
             {/* Payment filter chips */}
             <View style={styles.filterRow}>
-                {['ALL', 'CASH', 'UPI', 'CARD', 'UDHAAR'].map(p => (
+                {['ALL', 'CASH', 'UPI', 'CARD', 'UDHAAR', 'SPLIT'].map(p => (
                     <TouchableOpacity
                         key={p}
                         style={[styles.chip, payFilter === p && { backgroundColor: (PAYMENT_COLORS[p] || COLORS.PRIMARY), borderColor: (PAYMENT_COLORS[p] || COLORS.PRIMARY) }]}
@@ -273,6 +302,7 @@ const BillsHistoryScreen = () => {
                 ))}
             </View>
 
+            {loadError ? <View style={{ padding: 16 }} accessibilityRole="alert"><Text style={{ color: COLORS.ERROR }}>{loadError}</Text><TouchableOpacity onPress={load} style={{ minHeight: 48, justifyContent: 'center' }}><Text>Retry</Text></TouchableOpacity></View> : null}
             {loading ? (
                 <View style={styles.emptyState}><Text style={styles.emptyText}>Loading bills...</Text></View>
             ) : (
@@ -285,7 +315,7 @@ const BillsHistoryScreen = () => {
                     ListEmptyComponent={
                         <View style={styles.emptyState}>
                             <Text style={styles.emptyIcon}>🧾</Text>
-                            <Text style={styles.emptyText}>No bills found</Text>
+                            <Text style={styles.emptyText}>{search || payFilter !== 'ALL' ? 'No matching bills. Clear search or choose ALL.' : 'No bills yet. Completed sales will appear here.'}</Text>
                         </View>
                     }
                 />
@@ -350,20 +380,20 @@ const styles = StyleSheet.create({
     searchRow: { padding: SPACING.SM, backgroundColor: COLORS.WHITE, borderBottomWidth: 1, borderBottomColor: COLORS.BORDER },
     searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.BACKGROUND, borderRadius: RADIUS.MD, paddingHorizontal: SPACING.SM, borderWidth: 1, borderColor: COLORS.BORDER },
     searchIcon: { fontSize: 16, marginRight: 4 },
-    searchInput: { flex: 1, paddingVertical: 8, color: COLORS.TEXT_BODY, fontSize: 14 },
-    filterRow: { flexDirection: 'row', paddingHorizontal: SPACING.SM, paddingVertical: SPACING.XS, gap: SPACING.XS, backgroundColor: COLORS.WHITE, borderBottomWidth: 1, borderBottomColor: COLORS.BORDER },
+    searchInput: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 10, color: COLORS.TEXT_BODY, fontSize: 14 },
+    filterRow: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: SPACING.SM, paddingVertical: SPACING.XS, gap: SPACING.XS, backgroundColor: COLORS.WHITE, borderBottomWidth: 1, borderBottomColor: COLORS.BORDER },
     chip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 16, borderWidth: 1, borderColor: COLORS.BORDER, backgroundColor: COLORS.BACKGROUND },
     chipText: { fontSize: 11, fontWeight: '700', color: COLORS.TEXT_DIM },
     list: { padding: SPACING.SM },
     card: { backgroundColor: COLORS.WHITE, borderRadius: RADIUS.LG, padding: SPACING.MD, marginBottom: SPACING.SM, elevation: 1 },
-    cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.SM },
+    cardTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: SPACING.SM },
     billNo: { fontSize: 16, fontWeight: '800', color: COLORS.TEXT_HEADING },
     billTime: { fontSize: 11, color: COLORS.TEXT_DIM, marginTop: 2 },
     billAmt: { fontSize: 20, fontWeight: '900' },
     cardMeta: { flexDirection: 'row', alignItems: 'center', gap: SPACING.SM, marginBottom: SPACING.XS },
-    metaItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+    metaItem: { flexDirection: 'row', maxWidth: '100%', flexShrink: 1, alignItems: 'center', gap: 3 },
     metaIcon: { fontSize: 13 },
-    metaText: { fontSize: 12, color: COLORS.TEXT_BODY },
+    metaText: { flexShrink: 1, fontSize: 12, color: COLORS.TEXT_BODY },
     payTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, marginLeft: 'auto' },
     payTagText: { fontSize: 10, fontWeight: '800' },
     itemsList: { fontSize: 11, color: COLORS.TEXT_DIM, borderTopWidth: 1, borderTopColor: COLORS.BORDER, paddingTop: 6, marginTop: 4 },

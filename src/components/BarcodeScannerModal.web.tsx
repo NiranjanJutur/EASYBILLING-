@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Modal, Pressable, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { COLORS, RADIUS, SPACING } from '../config/theme';
 
 interface BarcodeScannerModalProps {
@@ -503,7 +503,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           </View>
 
           {/* Full Camera Viewfinder with Digital/Hardware Zoom */}
-          <View style={styles.viewport} onClick={autoAdjustCamera}>
+          <Pressable style={styles.viewport} onPress={autoAdjustCamera} accessibilityLabel="Adjust camera focus">
             <div style={{ width: '100%', height: '100%', overflow: 'hidden', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
               <video
                 ref={videoRef}
@@ -559,7 +559,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
+          </Pressable>
 
           {/* Calibrating Notification */}
           {adjustingNotice && (

@@ -70,7 +70,14 @@ export interface TaxBreakdown {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const r0 = (n: number) => Math.round(n);
+// Offset tiny binary floating-point error at exact half-rupee boundaries.
+const r0 = (n: number) => Math.round(n + Number.EPSILON * Math.max(1, Math.abs(n)) * 4);
+
+export function inclusiveLineAmounts(price: number, qty: number, gst: number, discountFactor = 1) {
+  const total = price * qty * discountFactor;
+  const taxableAmount = total / (1 + gst / 100);
+  return { total, taxableAmount, gstAmount: total - taxableAmount };
+}
 
 /** Extract the 2-digit state code from a 15-char GSTIN */
 export const gstinStateCode = (gstin: string | null | undefined): string =>
@@ -146,6 +153,22 @@ export interface TaxCalcOptions {
   customerGstin?: string;
 }
 
+/** Do not charge a customer when the invoice and checkout totals differ. */
+export function invoiceMatchesCharge(invoiceTotal: number, chargeTotal: number): boolean {
+  return Number.isFinite(invoiceTotal) && Number.isFinite(chargeTotal) && Math.abs(invoiceTotal - chargeTotal) < 0.001;
+}
+
+export function validateSplitPayment(total: number, split: { cash: number; upi: number; card: number; udhaar: number }): void {
+  const amounts = [split.cash, split.upi, split.card, split.udhaar];
+  if (amounts.some(amount => !Number.isFinite(amount) || amount < 0)) throw new Error('Payment amounts must be non-negative');
+  if (Math.abs(r2(amounts.reduce((sum, value) => sum + value, 0)) - total) > 0.001) throw new Error('Split amounts must equal the bill total');
+}
+
+/** Unversioned queued bills were created with the previous tax-exclusive formula. */
+export function queuedSaleCalculationVersion(payload: { calculation?: string }): 'legacy' | 'mrp' {
+  return payload.calculation === 'mrp' ? 'mrp' : 'legacy';
+}
+
 export function computeTax(
   items: TaxLineItem[],
   opts: TaxCalcOptions = {},
@@ -160,15 +183,21 @@ export function computeTax(
     };
   }
 
-  // 1. Subtotal before discount
-  const subtotalBeforeDiscount = r2(items.reduce((s, i) => s + i.price * i.qty, 0));
+  for (const item of items) {
+    if (!Number.isFinite(item.qty) || item.qty <= 0) throw new Error('Quantity must be more than 0');
+    if (Math.abs(item.qty * 1000 - Math.round(item.qty * 1000)) > 0.0000001) throw new Error('Quantity supports up to 3 decimal places');
+    if (!Number.isFinite(item.price) || item.price < 0) throw new Error('Price cannot be negative');
+    if (!Number.isFinite(item.gst) || ![0, 3, 5, 12, 18, 28].includes(item.gst)) throw new Error('Invalid GST rate');
+  }
+  // Prices include GST; calculate the gross amount before discounts.
+  const subtotalBeforeDiscount = items.reduce((s, i) => s + i.price * i.qty, 0);
 
   // 2. Discount amount
   let discountAmount = 0;
   if (opts.discountRupees && opts.discountRupees > 0) {
-    discountAmount = r2(Math.min(subtotalBeforeDiscount, opts.discountRupees));
+    discountAmount = Math.min(subtotalBeforeDiscount, opts.discountRupees);
   } else if (opts.discountPercent && opts.discountPercent > 0) {
-    discountAmount = r2(subtotalBeforeDiscount * Math.min(opts.discountPercent, 100) / 100);
+    discountAmount = subtotalBeforeDiscount * Math.min(opts.discountPercent, 100) / 100;
   }
 
   // 3. Proportional discount factor (applied per line)
@@ -181,9 +210,7 @@ export function computeTax(
 
   // 5. Compute per-line values (discount applied before tax)
   const lines: ComputedLineItem[] = items.map(item => {
-    const taxableAmount = r2(item.price * item.qty * discountFactor);
-    const gstAmount     = r2(taxableAmount * item.gst / 100);
-    const total         = r2(taxableAmount + gstAmount);
+    const { total, taxableAmount, gstAmount } = inclusiveLineAmounts(item.price, item.qty, item.gst, discountFactor);
     return {
       productId: item.productId,
       name: item.name,
@@ -203,16 +230,16 @@ export function computeTax(
   for (const line of lines) {
     const existing = slabMap.get(line.gst) ?? { taxable: 0, tax: 0 };
     slabMap.set(line.gst, {
-      taxable: r2(existing.taxable + line.taxableAmount),
-      tax:     r2(existing.tax     + line.gstAmount),
+      taxable: existing.taxable + line.taxableAmount,
+      tax:     existing.tax + line.gstAmount,
     });
   }
 
   const slabs: TaxSlabRow[] = [...slabMap.entries()]
     .sort(([a], [b]) => a - b)
     .map(([rate, { taxable, tax }]) => {
-      const cgst = igstMode ? 0 : r2(tax / 2);
-      const sgst = igstMode ? 0 : r2(tax - cgst);
+      const cgst = igstMode ? 0 : tax / 2;
+      const sgst = igstMode ? 0 : tax / 2;
       return {
         rate,
         taxableValue: taxable,
@@ -223,15 +250,15 @@ export function computeTax(
     });
 
   // 7. Totals
-  const taxableValue = r2(lines.reduce((s, l) => s + l.taxableAmount, 0));
-  const totalTax     = r2(lines.reduce((s, l) => s + l.gstAmount,     0));
-  const totalCGST    = igstMode ? 0 : r2(totalTax / 2);
-  const totalSGST    = igstMode ? 0 : r2(totalTax - totalCGST);
+  const taxableValue = lines.reduce((s, l) => s + l.taxableAmount, 0);
+  const totalTax     = lines.reduce((s, l) => s + l.gstAmount, 0);
+  const totalCGST    = igstMode ? 0 : totalTax / 2;
+  const totalSGST    = igstMode ? 0 : totalTax / 2;
   const totalIGST    = igstMode ? totalTax : 0;
 
-  const grandTotalExact = r2(taxableValue + totalTax);
-  const roundOff        = r2(r0(grandTotalExact) - grandTotalExact);
-  const grandTotal      = r2(grandTotalExact + roundOff);
+  const grandTotalExact = subtotalBeforeDiscount - discountAmount;
+  const grandTotal      = r0(grandTotalExact);
+  const roundOff        = grandTotal - grandTotalExact;
 
   return {
     lines,

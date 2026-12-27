@@ -5,15 +5,15 @@ export const ROLES = {
   ACCOUNTANT: 'ACCOUNTANT',
 };
 
-// Store information
+// Display fallback while shop registration is unavailable.
 export const STORE_INFO = {
-  name: 'Demo Store',
-  gstin: '29ABCDE1234F1Z5',
-  phone: '+91 90000 00000',
-  email: 'hello@example.com',
-  address: '123 Market Road, Bengaluru, Karnataka 560001, India',
-  pincode: '560001',
-  upiId: 'demostore@upi',
+  name: 'Your shop',
+  gstin: '',
+  phone: '',
+  email: '',
+  address: '',
+  pincode: '',
+  upiId: '',
 };
 
 // PIN Login: Map PINs to roles

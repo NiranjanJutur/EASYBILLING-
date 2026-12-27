@@ -587,6 +587,7 @@ const ComplianceScreen = ({ embedded = false }: { embedded?: boolean }) => {
                 </View>
             )}
 
+            <Text style={{ padding: 12, color: COLORS.TEXT_DIM }}>E-invoice and e-way bill submission require internet and configured GST services.</Text>
             {/* Tab Bar */}
             <View style={s.tabBar}>
                 {TABS.map(tab => (

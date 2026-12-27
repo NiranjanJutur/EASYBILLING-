@@ -1,3 +1,4 @@
+import MobileTabBar from '../components/MobileTabBar';
 /**
  * AppNavigator.tsx — Role-based navigation with desktop sidebar support.
  *
@@ -33,6 +34,7 @@ import NewPurchaseScreen    from '../screens/purchases/NewPurchaseScreen';
 import PurchaseDetailScreen from '../screens/purchases/PurchaseDetailScreen';
 import SuppliersListScreen  from '../screens/purchases/SuppliersListScreen';
 import StaffPinsScreen      from '../screens/owner/StaffPinsScreen';
+import ShopBackupScreen    from '../screens/owner/ShopBackupScreen';
 import DesktopSidebar from './DesktopSidebar';
 
 const Stack = createNativeStackNavigator();
@@ -72,7 +74,7 @@ const makeTabOptions = (t: any, isDesktop: boolean) => ({ route }: { route: any 
       color,
       marginTop:  2,
     }}>
-      {t?.tabs?.[route.name.toLowerCase()] ?? TAB_LABELS[route.name.toLowerCase()] ?? route.name}
+      {(t?.tabs?.[route.name.toLowerCase()] ?? TAB_LABELS[route.name.toLowerCase()] ?? route.name).replace(/^[^\p{L}]+/u, '')}
     </Text>
   ),
   tabBarIcon: ({ color, size, focused }: { color: string; size: number; focused: boolean }) => (
@@ -129,7 +131,7 @@ function sidebarItemsForRole(role: string) {
 const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   return (
-    <Tab.Navigator screenOptions={makeTabOptions(t, isDesktop)}>
+    <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={makeTabOptions(t, isDesktop)}>
       <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
       <Tab.Screen name="items"     component={InventoryScreen} />
       <Tab.Screen name="billing"   component={BillingScreen} />
@@ -143,7 +145,7 @@ const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
 const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   return (
-    <Tab.Navigator screenOptions={makeTabOptions(t, isDesktop)}>
+    <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={makeTabOptions(t, isDesktop)}>
       <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
       <Tab.Screen name="items"     component={InventoryScreen} />
       <Tab.Screen name="billing"   component={BillingScreen} />
@@ -155,7 +157,7 @@ const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; 
 const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   return (
-    <Tab.Navigator screenOptions={makeTabOptions(t, isDesktop)}>
+    <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={makeTabOptions(t, isDesktop)}>
       <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
       <Tab.Screen name="items"     component={InventoryScreen} />
       <Tab.Screen name="purchases" component={PurchasesListScreen} />
@@ -167,7 +169,7 @@ const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
 const AccountantTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   return (
-    <Tab.Navigator screenOptions={makeTabOptions(t, isDesktop)}>
+    <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={makeTabOptions(t, isDesktop)}>
       <Tab.Screen name="dashboard" component={AccountantDashboard} />
       <Tab.Screen name="items"     component={InventoryScreen} />
       <Tab.Screen name="customers" component={CustomersScreen} />
@@ -216,7 +218,10 @@ const AppNavigator = ({ role, lang, onLogout }: { role: string; lang: Language; 
       <Stack.Screen name="NewPurchase"    component={NewPurchaseScreen}     options={{ headerShown: false }} />
       <Stack.Screen name="PurchaseDetail" component={PurchaseDetailScreen}  options={{ headerShown: false }} />
       <Stack.Screen name="SuppliersList"  component={SuppliersListScreen}   options={{ headerShown: false }} />
-      <Stack.Screen name="StaffPins"      component={StaffPinsScreen}       options={{ headerShown: false }} />
+      {role === ROLES.OWNER && <>
+        <Stack.Screen name="StaffPins" component={StaffPinsScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="ShopBackup" component={ShopBackupScreen} options={{ headerShown: true, title: 'Shop backup' }} />
+      </>}
     </Stack.Navigator>
   </NavigationContainer>
 );

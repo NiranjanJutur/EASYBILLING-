@@ -1,8 +1,11 @@
+import { useSession } from '../../context/SessionContext';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import React, { useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { getTransactions } from '../../services/firebase/firestoreService';
+import { isSale, salePaymentShare } from '../../models/Transaction';
 import { useUdhaar } from '../../hooks/useUdhaar';
 import { formatCurrency } from '../../utils/billingUtils';
 import { Transaction } from '../../models/Transaction';
@@ -75,6 +78,8 @@ const StatCard = ({ label, value, color, icon, sub }: { label: string; value: st
 // Main Accountant Dashboard
 // ──────────────────────────────────────────────
 const AccountantDashboard = () => {
+    const { logout } = useSession();
+    const isDesktop = useIsDesktop();
     const [section, setSection] = useState<'dashboard' | 'compliance'>('dashboard');
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [frame, setFrame] = useState<Frame>('Day');
@@ -82,7 +87,7 @@ const AccountantDashboard = () => {
 
     useFocusEffect(
         useCallback(() => {
-            getTransactions(500).then(setTransactions).catch(() => { });
+            getTransactions(500).then(rows => setTransactions(rows.filter(isSale))).catch(() => { });
             refreshUdhaar();
         }, [refreshUdhaar])
     );
@@ -101,10 +106,10 @@ const AccountantDashboard = () => {
     const totalRevenue = filtered.reduce((s, t) => s + t.grandTotal, 0);
     const totalGST = filtered.reduce((s, t) => s + t.totalGST, 0);
     const totalProfit = totalRevenue * 0.18; // estimated margin
-    const cash = filtered.filter(t => t.paymentType === 'CASH').reduce((s, t) => s + t.grandTotal, 0);
-    const upi = filtered.filter(t => t.paymentType === 'UPI').reduce((s, t) => s + t.grandTotal, 0);
-    const card = filtered.filter(t => t.paymentType === 'CARD').reduce((s, t) => s + t.grandTotal, 0);
-    const udhaar = filtered.filter(t => t.paymentType === 'UDHAAR').reduce((s, t) => s + t.grandTotal, 0);
+    const cash = filtered.reduce((s, t) => s + salePaymentShare(t, 'cash'), 0);
+    const upi = filtered.reduce((s, t) => s + salePaymentShare(t, 'upi'), 0);
+    const card = filtered.reduce((s, t) => s + salePaymentShare(t, 'card'), 0);
+    const udhaar = filtered.reduce((s, t) => s + salePaymentShare(t, 'udhaar'), 0);
 
     // Bar chart data
     const getBarData = () => {
@@ -199,6 +204,8 @@ const AccountantDashboard = () => {
                 </View>
             </View>
 
+            {!isDesktop && <TouchableOpacity onPress={logout} style={{ minHeight: 48, padding: 16 }}><Text style={{ color: COLORS.ERROR }}>Log out</Text></TouchableOpacity>}
+
             {/* Frame Selector */}
             <View style={styles.frameRow}>
                 {(['Day', 'Week', 'Month', 'Year'] as Frame[]).map(f => (
@@ -215,7 +222,6 @@ const AccountantDashboard = () => {
             <View style={styles.statGrid}>
                 <StatCard label="Revenue" value={formatCurrency(totalRevenue)} color={COLORS.PRIMARY} icon="💰" sub={`${filtered.length} bills`} />
                 <StatCard label="GST Collected" value={formatCurrency(totalGST)} color={COLORS.SUCCESS} icon="📋" />
-                <StatCard label="Est. Profit" value={formatCurrency(totalProfit)} color="#9B59B6" icon="📈" sub="~18% margin" />
                 <StatCard label="Udhaar Book" value={formatCurrency(totalOutstanding)} color={COLORS.ERROR} icon="📓" sub={`${debtors.length} debtors`} />
             </View>
 

@@ -32,7 +32,7 @@ import { useSession } from '../../context/SessionContext';
 import { useStore } from '../../context/StoreContext';
 import UpiQrModal from '../../components/UpiQrModal';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
-import { computeTax } from '../../services/billing/taxCalc';
+import { computeTax, invoiceMatchesCharge, validateSplitPayment, inclusiveLineAmounts } from '../../services/billing/taxCalc';
 import {
   downloadPDF, printBill,
   shareViaWhatsApp, shareViaNativeShare,
@@ -72,8 +72,8 @@ const ORDER_TYPES: { key: OrderType; label: string }[] = [
   { key: 'wholesale', label: 'Wholesale' },
 ];
 
-const lineGST = (price: number, qty: number, gst: number) => round2((price * qty * gst) / 100);
-const lineTotal = (price: number, qty: number, gst: number) => round2(price * qty + lineGST(price, qty, gst));
+const lineGST = (price: number, qty: number, gst: number) => inclusiveLineAmounts(price, qty, gst).gstAmount;
+const lineTotal = (price: number, qty: number, gst: number) => inclusiveLineAmounts(price, qty, gst).total;
 
 /** Hook to get current window width, responsive to resizing */
 function useWindowWidth() {
@@ -97,6 +97,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   const [products, setProducts]               = useState<Product[]>([]);
   const [customers, setCustomers]             = useState<Customer[]>([]);
   const [cart, setCart]                        = useState<CartItem[]>([]);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [search, setSearch]                   = useState('');
   const [payment, setPayment]                 = useState<PaymentType>('CASH');
   const [orderType, setOrderType]             = useState<OrderType>('in_store');
@@ -116,12 +117,14 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     udhaar: parseFloat(splitText.udhaar) || 0,
   };
   const [loading, setLoading]                 = useState(false);
+  const [saveNeedsReview, setSaveNeedsReview] = useState(false);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [receipt, setReceipt]                 = useState<SaleResult | null>(null);
   const [showReceipt, setShowReceipt]         = useState(false);
   const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
   const [scanToast, setScanToast]             = useState<string | null>(null);
   const paramsApplied = useRef(false);
+  const checkoutInFlight = useRef(false);
   const draftBillNo = useRef(`DRAFT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
 
   useEffect(() => {
@@ -202,21 +205,19 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     const val = parseFloat(discountText) || 0;
     if (val <= 0) return 0;
     const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
-    const gst = cart.reduce((s, i) => s + i.gstAmount, 0);
-    const raw = sub + gst;
+    const raw = sub;
     if (discountIsPercent) return round2(Math.min(raw, (raw * val) / 100));
     return round2(Math.min(raw, val));
   }, [cart, discountText, discountIsPercent]);
 
   const totals = useMemo(() => {
-    const subtotal   = round2(cart.reduce((s, i) => s + i.price * i.qty, 0));
-    const totalGST   = round2(cart.reduce((s, i) => s + i.gstAmount, 0));
-    const grandTotal = round2(Math.max(0, subtotal + totalGST - discountAmount));
-    return { subtotal, totalGST, grandTotal };
+    const result = computeTax(cart, { discountRupees: discountAmount });
+    return { subtotal: result.subtotalBeforeDiscount, totalGST: result.totalTax, grandTotal: result.grandTotal, roundOff: result.roundOff };
   }, [cart, discountAmount]);
 
   // ── Cart operations ────────────────────────────────────────────────────────
   const addToCart = useCallback((product: Product) => {
+    setQuantityDrafts(prev => { const next = { ...prev }; delete next[product.id]; return next; });
     setCart(prev => {
       const idx = prev.findIndex(i => i.productId === product.id);
       if (idx >= 0) {
@@ -260,6 +261,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   }, [products, addToCart]);
 
   const updateQty = useCallback((productId: string, delta: number) => {
+    setQuantityDrafts(prev => { const next = { ...prev }; delete next[productId]; return next; });
     setCart(prev =>
       prev
         .map(item => {
@@ -277,14 +279,26 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   }, []);
 
   const clearCart = useCallback(() => {
-    setCart([]); setSearch(''); setDiscountText(''); setSelectedCustomer(null);
+    setCart([]); setQuantityDrafts({}); setSaveNeedsReview(false); setSearch(''); setDiscountText(''); setSelectedCustomer(null);
     setPayment('CASH'); setOrderType('in_store');
     setSplitText({ cash: '', upi: '', card: '', udhaar: '' });
   }, []);
 
   // ── Checkout ───────────────────────────────────────────────────────────────
   const handleCheckout = useCallback(async () => {
+    if (checkoutInFlight.current) return;
+    if (saveNeedsReview) { Alert.alert('Check bill history', 'A previous save may have completed during recovery. Check bill history before clearing this cart or trying again.'); return; }
     if (cart.length === 0) { Alert.alert('Empty cart', 'Add items to the cart first.'); return; }
+    if (cart.some(item => quantityDrafts[item.productId] !== undefined && (!/^\d+(?:\.\d{1,3})?$/.test(quantityDrafts[item.productId]) || Number(quantityDrafts[item.productId]) <= 0))) { Alert.alert('Invalid quantity', 'Enter a quantity greater than zero with up to 3 decimal places.'); return; }
+    const invoiceTax = computeTax(cart, {
+      discountRupees: discountAmount,
+      storeGstin: activeStore.gstin,
+      customerGstin: selectedCustomer?.gstNumber ?? undefined,
+    });
+    if (!invoiceMatchesCharge(invoiceTax.grandTotal, totals.grandTotal)) {
+      Alert.alert('Billing calculation mismatch', 'Checkout is paused because the invoice total does not match the amount to be charged. Please do not collect payment for this bill.');
+      return;
+    }
     if (payment === 'UDHAAR' && !selectedCustomer) {
       Alert.alert('Customer needed', 'Choose a customer to give Udhaar.'); return;
     }
@@ -292,12 +306,12 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
       if (split.udhaar > 0 && !selectedCustomer) {
         Alert.alert('Customer needed', 'Choose a customer for the Udhaar part of the split.'); return;
       }
-      const sum = round2(split.cash + split.upi + split.card + split.udhaar);
-      if (Math.abs(sum - totals.grandTotal) > 0.01) {
-        Alert.alert('Split mismatch', `Split amounts (₹${sum.toFixed(2)}) must add up to ₹${totals.grandTotal.toFixed(2)}.`);
+      try { validateSplitPayment(totals.grandTotal, split); } catch {
+        Alert.alert('Split mismatch', `Split amounts must add up to ₹${totals.grandTotal.toFixed(2)}.`);
         return;
       }
     }
+    checkoutInFlight.current = true;
     setLoading(true);
     try {
       const input: SaleInput = {
@@ -317,11 +331,13 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
       setReceipt(result);
       setShowReceipt(true);
     } catch (err) {
+      setSaveNeedsReview(true);
       Alert.alert('Checkout failed', err instanceof Error ? err.message : 'Unknown error');
     } finally {
+      checkoutInFlight.current = false;
       setLoading(false);
     }
-  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName]);
+  }, [cart, totals, payment, split, selectedCustomer, discountAmount, orderType, staff, billerName, activeStore.gstin, quantityDrafts, saveNeedsReview]);
 
   /** Build a consistent InvoiceData object from current receipt state */
   const buildInvoiceData = useCallback((): InvoiceData | null => {
@@ -340,7 +356,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
     const tax = computeTax(taxLines, {
       discountRupees: receipt.discount ?? 0,
       storeGstin:    activeStore.gstin,
-      customerGstin: selectedCustomer?.gstNumber,
+      customerGstin: selectedCustomer?.gstNumber ?? undefined,
     });
 
     return {
@@ -423,7 +439,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         onPress={() => addToCart(item)}
         activeOpacity={0.75}
       >
-        <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
+        <Text style={styles.productName}>{item.name}</Text>
         <View style={styles.productInfo}>
           <Text style={styles.productPrice}>₹{item.price}</Text>
           {item.gstPercent > 0 && <Text style={styles.productGst}>{item.gstPercent}%</Text>}
@@ -443,19 +459,31 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
 
   const renderCartItem = (item: CartItem) => (
     <View key={item.productId} style={styles.cartRow}>
-      <View style={{ flex: 1 }}>
+      <View style={{ width: '100%', marginBottom: 8 }}>
         <Text style={styles.cartName}>{item.name}</Text>
         <Text style={styles.cartSub}>
           ₹{item.price} × {item.qty} {item.unit}
-          {item.gst > 0 ? `  +${item.gst}% GST` : ''}
+          {item.gst > 0 ? `  ${item.gst}% GST included` : ''}
         </Text>
       </View>
       <View style={styles.qtyControl}>
-        <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, -1)}>
+        <TouchableOpacity style={styles.qtyBtn} accessibilityLabel={`Decrease quantity for ${item.name}`} onPress={() => updateQty(item.productId, -1)}>
           <Text style={styles.qtyBtnText}>−</Text>
         </TouchableOpacity>
-        <Text style={styles.qtyNum}>{item.qty}</Text>
-        <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, 1)}>
+        <TextInput
+          style={styles.qtyNum}
+          keyboardType="decimal-pad"
+          inputMode="decimal"
+          selectTextOnFocus
+          accessibilityLabel={`Quantity for ${item.name}`}
+          value={quantityDrafts[item.productId] ?? String(item.qty)}
+          onChangeText={value => {
+            setQuantityDrafts(prev => ({ ...prev, [item.productId]: value }));
+            const qty = Number(value);
+            if (/^\d+(?:\.\d{1,3})?$/.test(value) && Number.isFinite(qty) && qty > 0) setCart(prev => prev.map(line => line.productId === item.productId ? { ...line, qty, gstAmount: lineGST(line.price, qty, line.gst), total: lineTotal(line.price, qty, line.gst) } : line));
+          }}
+        />
+        <TouchableOpacity style={styles.qtyBtn} accessibilityLabel={`Increase quantity for ${item.name}`} onPress={() => updateQty(item.productId, 1)}>
           <Text style={styles.qtyBtnText}>+</Text>
         </TouchableOpacity>
       </View>
@@ -498,10 +526,10 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         </View>
       )}
       {/* Product grid */}
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <View style={styles.productGrid}>
           {filtered.length === 0 ? (
-            <Text style={styles.emptyText}>No products found</Text>
+            <Text style={styles.emptyText}>{search ? 'No matching products. Try another name or barcode.' : 'No products yet. Add products in Inventory to start billing.'}</Text>
           ) : (
             <View style={styles.productWrap}>
               {filtered.map(p => (
@@ -519,7 +547,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   // ── Cart panel ─────────────────────────────────────────────────────────────
   const renderCartPanel = () => (
     <View style={[styles.cartPanel, isWide && styles.cartPanelWide]}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }}>
         {/* Cart header with item count and total */}
         <View style={styles.cartHeader}>
           <View style={styles.cartHeaderLeft}>
@@ -614,7 +642,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
               </View>
               {totals.totalGST > 0 && (
                 <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>GST</Text>
+                  <Text style={styles.totalLabel}>GST included</Text>
                   <Text style={styles.totalValue}>₹{totals.totalGST.toFixed(2)}</Text>
                 </View>
               )}
@@ -624,6 +652,10 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
                   <Text style={[styles.totalValue, { color: '#e03131' }]}>−₹{discountAmount.toFixed(2)}</Text>
                 </View>
               )}
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>Round-off</Text>
+                <Text style={styles.totalValue}>{totals.roundOff >= 0 ? '+' : ''}₹{totals.roundOff.toFixed(2)}</Text>
+              </View>
               <View style={[styles.totalRow, styles.grandRow]}>
                 <Text style={styles.grandLabel}>Total</Text>
                 <Text style={styles.grandValue}>₹{totals.grandTotal.toFixed(2)}</Text>
@@ -704,19 +736,6 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
               </View>
             )}
 
-            {/* Checkout button */}
-            <TouchableOpacity
-              style={[styles.checkoutBtn, loading && styles.disabled]}
-              onPress={handleCheckout}
-              disabled={loading}
-            >
-              {loading
-                ? <ActivityIndicator color="#fff" />
-                : <Text style={styles.checkoutText}>
-                    {payment === 'UPI' ? `Payment received · Complete bill — ₹${totals.grandTotal.toFixed(2)}` : `Checkout — ₹${totals.grandTotal.toFixed(2)}`}
-                  </Text>
-              }
-            </TouchableOpacity>
           </>
         )}
       </ScrollView>
@@ -760,11 +779,23 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
           {renderCartPanel()}
         </View>
       ) : (
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           {renderProductsPanel()}
           {renderCartPanel()}
         </ScrollView>
       )}
+
+      <View style={styles.payDock}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.totalLabel}>Total</Text>
+          <Text style={styles.grandValue}>₹{totals.grandTotal.toFixed(2)}</Text>
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Pay bill"
+          style={[styles.payButton, (loading || cart.length === 0) && styles.disabled]}
+          disabled={loading || cart.length === 0} onPress={handleCheckout}>
+          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.checkoutText}>{payment === 'UPI' ? 'Confirm payment' : 'Pay'}</Text>}
+        </TouchableOpacity>
+      </View>
 
       {/* ── Customer picker modal ─────────────────────────────────────────── */}
       <Modal visible={showCustomerPicker} animationType="fade" transparent>
@@ -866,7 +897,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
                 const tax = computeTax(taxLines, {
                   discountRupees: receipt.discount ?? 0,
                   storeGstin:    activeStore.gstin,
-                  customerGstin: selectedCustomer?.gstNumber,
+                  customerGstin: selectedCustomer?.gstNumber ?? undefined,
                 });
 
                 return (
@@ -1078,6 +1109,8 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  payDock: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderTopWidth: 1, borderTopColor: COLORS.BORDER, backgroundColor: COLORS.WHITE },
+  payButton: { minHeight: 52, minWidth: 120, padding: 14, borderRadius: 12, backgroundColor: COLORS.PRIMARY, alignItems: 'center', justifyContent: 'center' },
   container:            { flex: 1, backgroundColor: COLORS.BACKGROUND },
   center:               { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText:          { marginTop: 12, color: '#666' },
@@ -1101,8 +1134,8 @@ const styles = StyleSheet.create({
 
   // Search & Barcode
   searchBar:            { backgroundColor: COLORS.WHITE, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.DIVIDER, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchInput:          { flex: 1, height: 42, backgroundColor: COLORS.SURFACE, borderRadius: 12, paddingHorizontal: 13, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
-  searchScanBtn:        { width: 42, height: 42, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#BFE3CC' },
+  searchInput:          { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 10, backgroundColor: COLORS.SURFACE, borderRadius: 12, paddingHorizontal: 13, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
+  searchScanBtn:        { width: 48, height: 48, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#BFE3CC' },
   searchScanIcon:       { fontSize: 18 },
   scanToastBar:         { backgroundColor: COLORS.PRIMARY, paddingVertical: 7, paddingHorizontal: 12, alignItems: 'center' },
   scanToastText:        { color: '#fff', fontWeight: '700', fontSize: 13 },
@@ -1115,7 +1148,7 @@ const styles = StyleSheet.create({
   productCard:          { backgroundColor: COLORS.WHITE, borderRadius: 16, padding: 13, minHeight: 94, position: 'relative' as const, borderWidth: 1, borderColor: COLORS.BORDER },
   productCardInCart:    { backgroundColor: '#F1FAF4', borderColor: COLORS.PRIMARY },
   productName:          { fontSize: 13, fontWeight: '700', color: COLORS.TEXT_HEADING },
-  productInfo:          { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  productInfo:          { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
   productPrice:         { fontSize: 15, color: COLORS.PRIMARY, fontWeight: '800' },
   productGst:           { fontSize: 10, color: COLORS.TEXT_DIM, backgroundColor: COLORS.SURFACE, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
   productStock:         { fontSize: 10, color: COLORS.TEXT_DIM, marginTop: 5 },
@@ -1149,14 +1182,14 @@ const styles = StyleSheet.create({
 
   // Cart items
   sectionTitle:         { fontSize: 13, fontWeight: '600', color: '#666', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 8 },
-  cartRow:              { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#f0f0f0' },
+  cartRow:              { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#f0f0f0' },
   cartName:             { fontSize: 14, fontWeight: '500', color: '#333' },
   cartSub:              { fontSize: 12, color: '#888', marginTop: 2 },
-  cartTotal:            { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY, minWidth: 64, textAlign: 'right' as const },
-  qtyControl:           { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12 },
-  qtyBtn:               { width: 28, height: 28, borderRadius: 14, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#f8f9fa' },
+  cartTotal:            { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY, flex: 1, minWidth: 64, textAlign: 'right' as const },
+  qtyControl:           { flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 8 },
+  qtyBtn:               { width: 48, height: 48, borderRadius: 14, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#f8f9fa' },
   qtyBtnText:           { fontSize: 18, color: '#333', lineHeight: 22 },
-  qtyNum:               { fontSize: 14, fontWeight: '600', minWidth: 20, textAlign: 'center' as const },
+  qtyNum:               { fontSize: 14, fontWeight: '600', minWidth: 68, minHeight: 48, borderWidth: 1, borderColor: COLORS.BORDER, borderRadius: 8, padding: 6, textAlign: 'center' as const },
 
   // Fields
   fieldRow:             { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 8 },

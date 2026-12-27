@@ -2,7 +2,8 @@
  * NewPurchaseScreen — Record a purchase from a supplier (stock-in).
  * Picks supplier, adds items (from existing products or new), sets charges and payment.
  */
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import KeyboardForm from '../../components/KeyboardForm';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   TextInput, Alert, ActivityIndicator, ScrollView, Modal, FlatList,
@@ -47,6 +48,8 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   const [paymentMode, setPaymentMode]   = useState<typeof PAY_MODES[number]>('CASH');
   const [notes, setNotes]               = useState('');
   const [submitting, setSubmitting]     = useState(false);
+  const [needsReview, setNeedsReview] = useState(false);
+  const submitInFlight = useRef(false);
 
   // Product picker
   const [showProductPicker, setShowProductPicker] = useState(false);
@@ -136,6 +139,8 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
   // Submit
   const handleSubmit = useCallback(async () => {
+    if (submitInFlight.current) return;
+    if (needsReview) { Alert.alert('Check purchase history', 'A previous save may have completed during recovery. Check purchase history before trying again.'); return; }
     if (!supplier) { Alert.alert('Select a supplier'); return; }
     if (items.length === 0) { Alert.alert('Add items', 'Add at least one item to this purchase.'); return; }
     for (const i of items) {
@@ -143,6 +148,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
       if (!(i.qty > 0)) { Alert.alert('Quantity', `Set quantity for ${i.name}`); return; }
       if (!(i.costPrice >= 0)) { Alert.alert('Cost price', `Set cost price for ${i.name}`); return; }
     }
+    submitInFlight.current = true;
     setSubmitting(true);
     try {
       const result = await createPurchase({
@@ -162,11 +168,13 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
         [{ text: 'OK', onPress: () => navigation?.goBack() }],
       );
     } catch (e) {
+      setNeedsReview(true);
       Alert.alert('Error', e instanceof Error ? e.message : String(e));
     } finally {
+      submitInFlight.current = false;
       setSubmitting(false);
     }
-  }, [supplier, items, invoiceNo, invoiceDate, otherCharges, discount, amountPaid, paymentMode, notes, staff, navigation]);
+  }, [supplier, items, invoiceNo, invoiceDate, otherCharges, discount, amountPaid, paymentMode, notes, staff, navigation, needsReview]);
 
   if (loading) return (
     <View style={styles.center}>
@@ -175,7 +183,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   );
 
   return (
-    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+    <KeyboardForm style={styles.container}><ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation?.goBack()}>
@@ -388,7 +396,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
       {/* Product picker modal */}
       <Modal visible={showProductPicker} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardForm style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Pick Product</Text>
@@ -416,12 +424,12 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               style={{ maxHeight: 400 }}
             />
           </View>
-        </View>
+        </KeyboardForm>
       </Modal>
 
       {/* Supplier picker modal */}
       <Modal visible={showSupplierPicker} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardForm style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Pick Supplier</Text>
@@ -453,12 +461,12 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               ListEmptyComponent={<Text style={styles.emptyText}>No suppliers — add one first</Text>}
             />
           </View>
-        </View>
+        </KeyboardForm>
       </Modal>
 
       {/* New supplier modal */}
       <Modal visible={showNewSupplier} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardForm style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Supplier</Text>
@@ -466,7 +474,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
                 <Text style={styles.modalClose}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
               <Text style={styles.miniLabel}>Name *</Text>
               <TextInput style={styles.input} value={newSup.name} onChangeText={v => setNewSup(p => ({...p, name: v}))} placeholder="Supplier name" placeholderTextColor="#aaa" />
               <Text style={styles.miniLabel}>Phone *</Text>
@@ -482,9 +490,9 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardForm>
       </Modal>
-    </ScrollView>
+    </ScrollView></KeyboardForm>
   );
 };
 

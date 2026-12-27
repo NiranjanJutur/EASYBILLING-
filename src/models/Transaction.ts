@@ -35,3 +35,14 @@ export interface Transaction {
   irn?: string | null;
   ewayBillNo?: string | null;
 }
+
+/** Older repayments are stored as transactions in the customer ledger. */
+export const isCustomerRepayment = (transaction: Transaction) =>
+  transaction.billNo.startsWith('PAY_') || transaction.items.some(item => item.productId === 'PAYMENT');
+
+export const isSale = (transaction: Transaction) => !transaction.isReturn && !isCustomerRepayment(transaction);
+
+export function salePaymentShare(transaction: Transaction, method: 'cash' | 'upi' | 'card' | 'udhaar') {
+  if (transaction.paymentType === 'SPLIT') return Number(transaction.paymentSplit?.[method] ?? 0);
+  return transaction.paymentType === method.toUpperCase() ? transaction.grandTotal : 0;
+}

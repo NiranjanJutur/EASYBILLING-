@@ -1,5 +1,11 @@
 export type StaffRole = 'OWNER' | 'CASHIER' | 'STOCK_MANAGER' | 'ACCOUNTANT';
 
+export const isStaffPin = (pin: string) => /^[0-9]{4}$/.test(pin);
+
+/** Used only to retire PINs shipped by older versions. */
+export const RETIRED_DEFAULT_PINS = ['1990', '2001', '1985', '1995'];
+export const isLegacyDefaultPin = (pin: string) => RETIRED_DEFAULT_PINS.includes(pin);
+
 /** The person currently logged in on this device. */
 export interface StaffSession {
   id: string;

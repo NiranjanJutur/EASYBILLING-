@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
 
     // Header
     header: {
-        flexDirection: 'row',
+        flexDirection: 'row', flexWrap: 'wrap',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: SPACING.LG,
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     searchIcon: { fontSize: 16, marginRight: SPACING.SM },
     searchInput: {
         flex: 1,
-        height: 44,
+        minHeight: 48, minWidth: 0, paddingVertical: 10,
         color: COLORS.TEXT_BODY,
         fontSize: FONT_SIZE.MD,
     },

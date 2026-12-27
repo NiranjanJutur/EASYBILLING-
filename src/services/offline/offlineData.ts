@@ -16,15 +16,17 @@ import {
   getOutbox, discardOp, type OutboxOp,
 } from './offlineStore';
 import { kvStore } from './kvStore';
+import { computeTax, validateSplitPayment, queuedSaleCalculationVersion } from '../billing/taxCalc';
 import { uuid, shortCode, sha256 } from '../../utils/ids';
-import { PIN_MAP } from '../../config/constants';
 import type { Product } from '../../models/Product';
 import type { Customer } from '../../models/Customer';
 import type { Transaction, TransactionItem } from '../../models/Transaction';
+import { isSale, salePaymentShare } from '../../models/Transaction';
 import type {
   Supplier, SupplierInput, Purchase, PurchaseItem, SupplierPayment, NewPurchase, NewPurchaseResult,
 } from '../../models/Supplier';
 import type { StaffRole } from '../../models/Staff';
+import { isLegacyDefaultPin, isStaffPin } from '../../models/Staff';
 
 const storeId = () => getActiveStoreId();
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -38,11 +40,9 @@ export const OFFLINE_MESSAGE = 'You are offline. This needs an internet connecti
 
 async function cached<T>(name: string, fetcher: () => Promise<T>, fallback: T, rethrow = false): Promise<T> {
   const sid = storeId();
+  let data: T;
   try {
-    const data = await fetcher();
-    reportOnline(true);
-    writeCache(sid, name, data);
-    return data;
+    data = await fetcher();
   } catch (err) {
     if (isNetworkError(err)) {
       reportOnline(false);
@@ -54,6 +54,9 @@ async function cached<T>(name: string, fetcher: () => Promise<T>, fallback: T, r
     const copy = await readCache<T>(sid, name);
     return copy ? copy.data : fallback;
   }
+  reportOnline(true);
+  await writeCache(sid, name, data);
+  return data;
 }
 
 /** Changes still waiting to sync for the current store (failed ones are not shown as applied). */
@@ -145,6 +148,9 @@ function overlayCustomers(list: Customer[], ops: OutboxOp[]): Customer[] {
     else if (op.kind === 'customer_balance') {
       const x = byId.get(p.customerId);
       if (x) x.totalOutstanding = Math.max(0, round2(x.totalOutstanding + p.delta));
+    } else if (op.kind === 'customer_repayment') {
+      const x = byId.get(p.txn.customerId);
+      if (x) x.totalOutstanding = Math.max(0, round2(x.totalOutstanding - p.txn.grandTotal));
     } else if (op.kind === 'sale' && p.input.customerId && p.provisional.udhaarAdded > 0) {
       const x = byId.get(p.input.customerId);
       if (x) x.totalOutstanding = round2(x.totalOutstanding + p.provisional.udhaarAdded);
@@ -160,7 +166,7 @@ const saleToTransaction = (op: OutboxOp): Transaction => {
     id: r.id, billNo: r.billNo, items: r.items, subtotal: r.subtotal, totalGST: r.totalGST,
     grandTotal: r.grandTotal, discountAmount: r.discount, paymentType: input.paymentType,
     paymentSplit: input.paymentType === 'SPLIT' ? input.paymentSplit : undefined,
-    customerId: input.customerId ?? undefined, customerName: r.customerName ?? undefined,
+    customerId: input.customerId ?? undefined, customerName: r.customerName ?? undefined, customerGstNumber: r.customerGstNumber ?? undefined,
     cashierId: input.cashierId, cashierName: input.cashierName, orderType: input.orderType ?? 'in_store',
     timestamp: r.timestamp, isReturn: false,
   };
@@ -171,6 +177,7 @@ function overlayTransactions(list: Transaction[], ops: OutboxOp[]): Transaction[
   for (const op of ops) {
     if (op.kind === 'sale') extra.push(saleToTransaction(op));
     else if (op.kind === 'transaction_insert') extra.push({ ...op.payload.txn, id: op.payload.id });
+    else if (op.kind === 'customer_repayment') extra.push({ ...op.payload.txn, id: op.id });
   }
   const seen = new Set(list.map(t => t.id));
   return [...extra.filter(t => !seen.has(t.id)), ...list]
@@ -351,25 +358,31 @@ export const addTransaction = async (txn: Omit<Transaction, 'id'>): Promise<stri
 
 export const updateTransaction = (id: string, patch: Partial<Transaction>) => onlineOnly(() => DB.updateTransaction(id, patch));
 
+export const recordCustomerRepayment = async (txn: Omit<Transaction, 'id'>): Promise<string> => {
+  if (!txn.customerId || !Number.isFinite(txn.grandTotal) || txn.grandTotal <= 0 || Math.abs(txn.grandTotal * 100 - Math.round(txn.grandTotal * 100)) > 0.0000001) throw new Error('Enter a valid repayment in rupees and paise and select a customer');
+  const customer = (await getCustomers()).find(c => c.id === txn.customerId);
+  if (!customer) throw new Error('Customer not found');
+  if (txn.grandTotal > customer.totalOutstanding) throw new Error('Payment exceeds the outstanding balance');
+  const ref = uuid();
+  return sendOrQueue({ kind: 'customer_repayment', ref, label: `Repayment ₹${txn.grandTotal.toFixed(2)}`,
+    payload: { txn }, online: r => DB.recordCustomerRepayment(txn, r), offline: () => ref });
+};
+
 /** Works out a bill on the device exactly like the create_sale database function. */
 const provisionalSale = async (input: SaleInput, id: string): Promise<SaleResult> => {
-  const items: TransactionItem[] = input.items.map(i => {
-    const price = round2(i.price);
-    const line = round2(price * i.qty);
-    const gstAmount = round2((line * i.gst) / 100);
-    return { productId: i.productId, name: i.name, qty: i.qty, unit: i.unit, price, gst: i.gst, gstAmount, total: round2(line + gstAmount) };
-  });
-  const subtotal = round2(items.reduce((s, i) => s + round2(i.price * i.qty), 0));
-  const totalGST = round2(items.reduce((s, i) => s + i.gstAmount, 0));
-  const discount = round2(Math.max(0, input.discount ?? 0));
-  const grandTotal = round2(subtotal + totalGST - discount);
+  const tax = computeTax(input.items, { discountRupees: input.discount });
+  const items: TransactionItem[] = tax.lines.map(line => ({ ...line }));
+  const subtotal = tax.subtotalBeforeDiscount;
+  const totalGST = tax.totalTax;
+  const discount = tax.discountAmount;
+  const grandTotal = tax.grandTotal;
   const udhaarAdded = input.paymentType === 'UDHAAR' ? grandTotal
     : input.paymentType === 'SPLIT' ? round2(input.paymentSplit?.udhaar ?? 0) : 0;
   const customer = input.customerId ? (await getCustomers()).find(c => c.id === input.customerId) : undefined;
   const stock = await getProducts();
   return {
     id, billNo: `OFF-${shortCode()}`, items, subtotal, totalGST, discount, grandTotal, udhaarAdded,
-    customerName: customer?.name ?? null,
+    customerName: customer?.name ?? null, customerGstNumber: customer?.gstNumber ?? null,
     stockWarnings: input.items
       .map(l => ({ l, p: stock.find(p => p.id === l.productId) }))
       .filter(({ l, p }) => p && p.currentStock < l.qty)
@@ -388,8 +401,7 @@ const validateSale = (input: SaleInput, grandTotal: number) => {
   if (input.paymentType === 'UDHAAR' && !input.customerId) throw new Error('Choose a customer to give Udhaar');
   if (input.paymentType === 'SPLIT') {
     const s = input.paymentSplit ?? { cash: 0, upi: 0, card: 0, udhaar: 0 };
-    const sum = round2(s.cash + s.upi + s.card + s.udhaar);
-    if (Math.abs(sum - grandTotal) > 0.5) throw new Error(`Split amounts (₹${sum}) must add up to the bill total (₹${grandTotal})`);
+    validateSplitPayment(grandTotal, s);
     if (s.udhaar > 0 && !input.customerId) throw new Error('Choose a customer to give Udhaar');
   }
 };
@@ -402,7 +414,7 @@ export const createSale = async (input: SaleInput): Promise<SaleResult> => {
   return sendOrQueue({
     kind: 'sale', ref,
     label: `Bill ${provisional.billNo} · ₹${provisional.grandTotal.toFixed(2)}${provisional.customerName ? ` · ${provisional.customerName}` : ''}`,
-    payload: { input, provisional },
+    payload: { input, provisional, calculation: 'mrp' },
     online: r => DB.createSale(input, r),
     offline: () => provisional,
   });
@@ -415,17 +427,9 @@ const FAIL_KEY = (sid: string) => `sms_offline_login_fail:${sid}`;
 interface SavedCred { storeId: string; id: string; name: string; role: StaffRole; hash: string; savedAt: number }
 const credHash = (sid: string, id: string, pin: string) => sha256(`sms-offline-v1|${sid}|${id}|${pin}`);
 
-const pinMapLogin = (pin: string, sid: string): StaffLoginResult | null => {
-  const entry = PIN_MAP[pin];
-  if (!entry) return null;
-  return { ok: true, id: `local-${entry.role.toLowerCase()}`, name: entry.name, role: entry.role as StaffRole, storeId: sid };
-};
-
 const offlineLogin = async (sid: string, pin: string): Promise<StaffLoginResult> => {
   const creds = ((await kvStore.get<SavedCred[]>(CRED_KEY)) ?? []).filter(c => c.storeId === sid);
   if (creds.length === 0) {
-    const local = pinMapLogin(pin, sid);
-    if (local) return local;
     return { ok: false, error: 'No internet. Log in once while online on this device, then offline login will work.' };
   }
   const fail = (await kvStore.get<{ count: number; since: number }>(FAIL_KEY(sid))) ?? { count: 0, since: Date.now() };
@@ -443,22 +447,20 @@ const offlineLogin = async (sid: string, pin: string): Promise<StaffLoginResult>
 };
 
 export const staffLogin = async (sid: string, pin: string): Promise<StaffLoginResult> => {
+  if (!isStaffPin(pin)) return { ok: false, error: 'PIN must be 4 digits' };
   try {
     const r = await DB.staffLogin(sid, pin);
     reportOnline(true);
-    if (r.ok && r.id && r.role) {
+    if (r.ok && r.id && r.role && !r.requiresPinChange) {
       const creds = ((await kvStore.get<SavedCred[]>(CRED_KEY)) ?? []).filter(c => !(c.storeId === sid && c.id === r.id));
       creds.push({ storeId: sid, id: r.id, name: r.name ?? r.role, role: r.role, hash: credHash(sid, r.id, pin), savedAt: Date.now() });
       await kvStore.set(CRED_KEY, creds);
-    }
-    if (!r.ok) {
-      const local = pinMapLogin(pin, sid);
-      if (local) return local;
     }
     return r;
   } catch (err) {
     if (!isNetworkError(err)) throw err;
     reportOnline(false);
+    if (isLegacyDefaultPin(pin)) return { ok: false, error: 'Connect to the internet to replace a default PIN' };
     return offlineLogin(sid, pin);
   }
 };
@@ -474,16 +476,14 @@ export const setStaffPin = async (ownerPin: string, role: StaffRole, newPin: str
 // ─── Daily summary ───────────────────────────────────────────────────────────
 
 const summarise = (txns: Transaction[]) => {
-  const part = (t: Transaction, key: 'cash' | 'upi' | 'card' | 'udhaar', type: string) =>
-    t.paymentType === type ? t.grandTotal : t.paymentType === 'SPLIT' ? Number(t.paymentSplit?.[key] ?? 0) : 0;
   return {
     total_transactions: txns.length,
     total_revenue: round2(txns.reduce((s, t) => s + t.grandTotal, 0)),
     total_gst: round2(txns.reduce((s, t) => s + t.totalGST, 0)),
-    cash_sales: round2(txns.reduce((s, t) => s + part(t, 'cash', 'CASH'), 0)),
-    upi_sales: round2(txns.reduce((s, t) => s + part(t, 'upi', 'UPI'), 0)),
-    card_sales: round2(txns.reduce((s, t) => s + part(t, 'card', 'CARD'), 0)),
-    udhaar_sales: round2(txns.reduce((s, t) => s + part(t, 'udhaar', 'UDHAAR'), 0)),
+    cash_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'cash'), 0)),
+    upi_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'upi'), 0)),
+    card_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'card'), 0)),
+    udhaar_sales: round2(txns.reduce((s, t) => s + salePaymentShare(t, 'udhaar'), 0)),
     e_invoice_count: txns.filter(t => t.irn).length,
     permit_count: txns.filter(t => t.ewayBillNo).length,
   };
@@ -504,7 +504,7 @@ export const getDailySalesSummary = async (date?: string) => {
     if (!isNetworkError(err)) throw err;
     reportOnline(false);
     const all = await getTransactions(500);
-    return summarise(all.filter(t => !t.isReturn && dateIST(t.timestamp) === day));
+    return summarise(all.filter(t => isSale(t) && dateIST(t.timestamp) === day));
   }
 };
 
@@ -673,12 +673,13 @@ const ignoreDuplicate = (fn: (op: OutboxOp) => Promise<unknown>) => async (op: O
   try { await fn(op); } catch (e) { if (!isDuplicate(e)) throw e; }
 };
 
-registerSyncHandler('sale',               forStore(op => DB.createSale(op.payload.input, op.id)));
+registerSyncHandler('sale',               forStore(op => DB.createSale(op.payload.input, op.id, queuedSaleCalculationVersion(op.payload))));
 registerSyncHandler('purchase',           forStore(op => DB.createPurchase(op.payload.purchase, op.payload.createdBy, op.id)));
 registerSyncHandler('supplier_payment',   forStore(op => DB.recordSupplierPayment(op.payload.opts, op.id)));
 registerSyncHandler('customer_insert',    forStore(ignoreDuplicate(op => DB.addCustomer(op.payload.customer, op.payload.id))));
 registerSyncHandler('customer_update',    forStore(op => DB.updateCustomer(op.payload.id, op.payload.patch)));
 registerSyncHandler('customer_balance',   forStore(op => DB.updateCustomerBalance(op.payload.customerId, op.payload.delta, op.id)));
+registerSyncHandler('customer_repayment', forStore(op => DB.recordCustomerRepayment(op.payload.txn, op.id)));
 registerSyncHandler('product_insert',     forStore(ignoreDuplicate(op => DB.addProduct(op.payload.product, op.payload.id))));
 registerSyncHandler('product_update',     forStore(op => DB.updateProduct(op.payload.id, op.payload.patch)));
 registerSyncHandler('supplier_insert',    forStore(ignoreDuplicate(op => DB.addSupplier(op.payload.input, op.payload.id))));

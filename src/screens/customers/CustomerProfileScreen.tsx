@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
     View, Text, StyleSheet, ScrollView, TouchableOpacity, Image,
     ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform, Alert
@@ -6,7 +6,7 @@ import {
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { Customer, CustomerType } from '../../models/Customer';
 import { Transaction } from '../../models/Transaction';
-import { getCustomer, getCustomerTransactions, updateCustomer, addTransaction, updateCustomerBalance } from '../../services/firebase/firestoreService';
+import { getCustomer, getCustomerTransactions, updateCustomer, recordCustomerRepayment } from '../../services/firebase/firestoreService';
 import { formatCurrency, generateBillNo } from '../../utils/billingUtils';
 import { verifyGSTIN } from '../../services/gst/gstVerificationService';
 import { eInvoiceService } from '../../services/gst/eInvoiceService';
@@ -121,7 +121,7 @@ const EditCustomerModal = ({
                         <Text style={edit.title}>Edit Customer</Text>
                         <TouchableOpacity onPress={onClose}><Text style={edit.closeBtn}>✕</Text></TouchableOpacity>
                     </View>
-                    <ScrollView style={edit.form} showsVerticalScrollIndicator={false}>
+                    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" style={edit.form} showsVerticalScrollIndicator={false}>
                         <Text style={edit.label}>Name *</Text>
                         <TextInput style={edit.input} value={name} onChangeText={setName} placeholder="Customer name" placeholderTextColor={COLORS.TEXT_DIM} />
                         <Text style={edit.label}>Phone *</Text>
@@ -179,30 +179,31 @@ const RepaymentModal = ({
     const [amount, setAmount] = useState('');
     const [paymentType, setPaymentType] = useState<'CASH' | 'UPI' | 'CARD'>('CASH');
     const [saving, setSaving] = useState(false);
+    const [needsReview, setNeedsReview] = useState(false);
+    const paymentInFlight = useRef(false);
+    useEffect(() => { if (!visible) setNeedsReview(false); }, [visible]);
 
     const handlePay = async () => {
+        if (paymentInFlight.current) return;
+        if (needsReview) { Alert.alert('Check payment history', 'A previous save may have completed during recovery. Check the customer balance before trying again.'); return; }
         const val = Number(amount);
         if (!val || val <= 0) { Alert.alert('Error', 'Enter a valid amount'); return; }
         if (val > customer.totalOutstanding) {
-            Alert.alert('Are you sure?', `Amount ₹${val} is greater than outstanding ₹${customer.totalOutstanding}. Continue?`, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Yes', onPress: proceed }
-            ]);
+            Alert.alert('Amount too high', `Only ₹${customer.totalOutstanding.toFixed(2)} is outstanding.`);
+            return;
         } else {
             proceed();
         }
     };
 
     const proceed = async () => {
+        if (paymentInFlight.current) return;
+        paymentInFlight.current = true;
         setSaving(true);
         try {
             const val = Number(amount);
-            // 1. Update customer balance (subtract)
-            await updateCustomerBalance(customer.id, -val);
-            
-            // 2. Record a "Repayment" transaction for history
             const billNo = generateBillNo();
-            await addTransaction({
+            await recordCustomerRepayment({
                 billNo: `PAY_${billNo}`, // Prefix to distinguish from sales
                 items: [{
                     productId: 'PAYMENT',
@@ -231,20 +232,22 @@ const RepaymentModal = ({
             onClose();
             setAmount('');
         } catch (e: any) {
+            setNeedsReview(true);
             Alert.alert('Error', e.message || 'Failed to record payment');
         }
+        paymentInFlight.current = false;
         setSaving(false);
     };
 
     return (
         <Modal visible={visible} animationType="slide" transparent>
-            <View style={edit.overlay}>
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={edit.overlay}>
                 <View style={[edit.sheet, { height: 'auto', paddingBottom: 40 }]}>
                     <View style={edit.header}>
                         <Text style={edit.title}>Record Repayment</Text>
                         <TouchableOpacity onPress={onClose}><Text style={edit.closeBtn}>✕</Text></TouchableOpacity>
                     </View>
-                    <View style={edit.form}>
+                    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={edit.form}>
                         <Text style={edit.label}>Repayment Amount (₹)</Text>
                         <TextInput 
                             style={[edit.input, { fontSize: 24, fontWeight: '800', textAlign: 'center' }]} 
@@ -269,12 +272,12 @@ const RepaymentModal = ({
                                 </TouchableOpacity>
                             ))}
                         </View>
-                    </View>
+                    </ScrollView>
                     <TouchableOpacity style={[edit.saveBtn, saving && { opacity: 0.6 }]} onPress={handlePay} disabled={saving}>
                         <Text style={edit.saveBtnText}>{saving ? 'Saving...' : '✅ Confirm Payment'}</Text>
                     </TouchableOpacity>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     );
 };
@@ -329,7 +332,7 @@ const CustomerProfileScreen = ({ customer: initialCustomer, onBack }: Props) => 
                 </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
                 {/* Profile Card */}
                 <View style={styles.profileCard}>
                     <View style={styles.profileTop}>
