@@ -43,7 +43,7 @@ const TAB_ICONS: Record<string, string> = {
 const getTabOptions = (t: any, routeName: string, isDesktop: boolean) => ({
     tabBarActiveTintColor: COLORS.PRIMARY,
     tabBarInactiveTintColor: '#6c7a89',
-    tabBarLabel: t?.tabs?.[routeName.toLowerCase()] || routeName,
+    tabBarLabel: (t?.tabs?.[routeName.toLowerCase()] || (routeName === 'purchases' ? 'Purchases' : routeName)).replace(/^[^\p{L}]+/u, ''),
     tabBarIcon: ({ color, size, focused }: any) => (
         <Text style={{ fontSize: size + (focused ? 2 : 0) }}>
             {TAB_ICONS[routeName.toLowerCase()] || '⚪'}
@@ -111,7 +111,7 @@ const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
             <Tab.Screen name="billing" component={BillingScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
             <Tab.Screen name="customers" component={CustomersScreen} />
-            <Tab.Screen name="dashboard" component={OwnerDashboard} options={hideOnMobile(isDesktop)} />
+            <Tab.Screen name="dashboard" component={OwnerDashboard} />
         </Tab.Navigator>
     );
 };

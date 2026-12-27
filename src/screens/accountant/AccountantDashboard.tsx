@@ -1,3 +1,5 @@
+import { useSession } from '../../context/SessionContext';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import React, { useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
@@ -76,6 +78,8 @@ const StatCard = ({ label, value, color, icon, sub }: { label: string; value: st
 // Main Accountant Dashboard
 // ──────────────────────────────────────────────
 const AccountantDashboard = () => {
+    const { logout } = useSession();
+    const isDesktop = useIsDesktop();
     const [section, setSection] = useState<'dashboard' | 'compliance'>('dashboard');
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [frame, setFrame] = useState<Frame>('Day');
@@ -199,6 +203,8 @@ const AccountantDashboard = () => {
                     <Text style={styles.liveText}>LIVE</Text>
                 </View>
             </View>
+
+            {!isDesktop && <TouchableOpacity onPress={logout} style={{ minHeight: 48, padding: 16 }}><Text style={{ color: COLORS.ERROR }}>Log out</Text></TouchableOpacity>}
 
             {/* Frame Selector */}
             <View style={styles.frameRow}>

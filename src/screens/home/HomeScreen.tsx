@@ -1,3 +1,4 @@
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
@@ -140,7 +141,8 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
     const { totalOutstanding, refresh: refreshUdhaar } = useUdhaar();
     const { startListening, isListening } = useVoice();
     const { activeStore } = useStore();
-    const { staff } = useSession();
+    const { staff, logout } = useSession();
+    const isDesktop = useIsDesktop();
     const canBill = role !== 'STOCK_MANAGER';
     const canBuy = PURCHASE_ROLES.includes(role as StaffRole);
 
@@ -333,6 +335,8 @@ const HomeScreen = ({ role, navigation, lang = 'en' }: { role: string; navigatio
                         icon="UPI" label="UPI QR"
                         onPress={() => setShowUpiQr(true)}
                     />
+                    {isOwner && <QuickAction icon="📊" label="Owner Dashboard" onPress={() => navigation.navigate('dashboard')} />}
+                    {!isDesktop && <QuickAction icon="↪" label="Log out" onPress={logout} />}
                     {isOwner && <QuickAction icon="🔑" label="Staff PINs" onPress={() => navigation.navigate('StaffPins')} />}
                     {isOwner && DATA_MODE === 'LOCAL' &&
                         <QuickAction icon="💾" label="Shop backup" onPress={() => navigation.navigate('ShopBackup')} />}

@@ -73,7 +73,7 @@ const makeTabOptions = (t: any, isDesktop: boolean) => ({ route }: { route: any 
       color,
       marginTop:  2,
     }}>
-      {t?.tabs?.[route.name.toLowerCase()] ?? TAB_LABELS[route.name.toLowerCase()] ?? route.name}
+      {(t?.tabs?.[route.name.toLowerCase()] ?? TAB_LABELS[route.name.toLowerCase()] ?? route.name).replace(/^[^\p{L}]+/u, '')}
     </Text>
   ),
   tabBarIcon: ({ color, size, focused }: { color: string; size: number; focused: boolean }) => (
