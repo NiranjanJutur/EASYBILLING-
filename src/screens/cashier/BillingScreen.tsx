@@ -439,7 +439,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         onPress={() => addToCart(item)}
         activeOpacity={0.75}
       >
-        <Text style={styles.productName} numberOfLines={2}>{item.name}</Text>
+        <Text style={styles.productName}>{item.name}</Text>
         <View style={styles.productInfo}>
           <Text style={styles.productPrice}>₹{item.price}</Text>
           {item.gstPercent > 0 && <Text style={styles.productGst}>{item.gstPercent}%</Text>}
@@ -459,7 +459,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
 
   const renderCartItem = (item: CartItem) => (
     <View key={item.productId} style={styles.cartRow}>
-      <View style={{ flex: 1 }}>
+      <View style={{ width: '100%', marginBottom: 8 }}>
         <Text style={styles.cartName}>{item.name}</Text>
         <Text style={styles.cartSub}>
           ₹{item.price} × {item.qty} {item.unit}
@@ -529,7 +529,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
       <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <View style={styles.productGrid}>
           {filtered.length === 0 ? (
-            <Text style={styles.emptyText}>No products found</Text>
+            <Text style={styles.emptyText}>{search ? 'No matching products. Try another name or barcode.' : 'No products yet. Add products in Inventory to start billing.'}</Text>
           ) : (
             <View style={styles.productWrap}>
               {filtered.map(p => (
@@ -1134,8 +1134,8 @@ const styles = StyleSheet.create({
 
   // Search & Barcode
   searchBar:            { backgroundColor: COLORS.WHITE, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: COLORS.DIVIDER, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchInput:          { flex: 1, height: 42, backgroundColor: COLORS.SURFACE, borderRadius: 12, paddingHorizontal: 13, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
-  searchScanBtn:        { width: 42, height: 42, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#BFE3CC' },
+  searchInput:          { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 10, backgroundColor: COLORS.SURFACE, borderRadius: 12, paddingHorizontal: 13, fontSize: 14, color: COLORS.TEXT_HEADING, borderWidth: 1, borderColor: COLORS.BORDER },
+  searchScanBtn:        { width: 48, height: 48, backgroundColor: COLORS.PRIMARY_BG, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#BFE3CC' },
   searchScanIcon:       { fontSize: 18 },
   scanToastBar:         { backgroundColor: COLORS.PRIMARY, paddingVertical: 7, paddingHorizontal: 12, alignItems: 'center' },
   scanToastText:        { color: '#fff', fontWeight: '700', fontSize: 13 },
@@ -1148,7 +1148,7 @@ const styles = StyleSheet.create({
   productCard:          { backgroundColor: COLORS.WHITE, borderRadius: 16, padding: 13, minHeight: 94, position: 'relative' as const, borderWidth: 1, borderColor: COLORS.BORDER },
   productCardInCart:    { backgroundColor: '#F1FAF4', borderColor: COLORS.PRIMARY },
   productName:          { fontSize: 13, fontWeight: '700', color: COLORS.TEXT_HEADING },
-  productInfo:          { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  productInfo:          { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 },
   productPrice:         { fontSize: 15, color: COLORS.PRIMARY, fontWeight: '800' },
   productGst:           { fontSize: 10, color: COLORS.TEXT_DIM, backgroundColor: COLORS.SURFACE, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 },
   productStock:         { fontSize: 10, color: COLORS.TEXT_DIM, marginTop: 5 },
@@ -1182,14 +1182,14 @@ const styles = StyleSheet.create({
 
   // Cart items
   sectionTitle:         { fontSize: 13, fontWeight: '600', color: '#666', textTransform: 'uppercase' as const, letterSpacing: 0.5, marginBottom: 8 },
-  cartRow:              { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#f0f0f0' },
+  cartRow:              { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: '#f0f0f0' },
   cartName:             { fontSize: 14, fontWeight: '500', color: '#333' },
   cartSub:              { fontSize: 12, color: '#888', marginTop: 2 },
-  cartTotal:            { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY, minWidth: 64, textAlign: 'right' as const },
-  qtyControl:           { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12 },
+  cartTotal:            { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY, flex: 1, minWidth: 64, textAlign: 'right' as const },
+  qtyControl:           { flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 8 },
   qtyBtn:               { width: 48, height: 48, borderRadius: 14, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#f8f9fa' },
   qtyBtnText:           { fontSize: 18, color: '#333', lineHeight: 22 },
-  qtyNum:               { fontSize: 14, fontWeight: '600', minWidth: 20, textAlign: 'center' as const },
+  qtyNum:               { fontSize: 14, fontWeight: '600', minWidth: 68, minHeight: 48, borderWidth: 1, borderColor: COLORS.BORDER, borderRadius: 8, padding: 6, textAlign: 'center' as const },
 
   // Fields
   fieldRow:             { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 8 },
