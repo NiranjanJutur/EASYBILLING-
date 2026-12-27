@@ -363,18 +363,18 @@ const ReportsScreen = () => {
             </View>
 
             <View style={styles.btnRow}>
-                <TouchableOpacity style={[styles.exportBtn, { flex: 1, backgroundColor: '#27ae60' }, loading && { opacity: 0.6 }]} onPress={handleExport} disabled={loading}>
+                <TouchableOpacity style={[styles.exportBtn, { flex: 1, backgroundColor: '#27ae60' }, loading && { opacity: 0.6 }]} onPress={handleExport} disabled={loading || Platform.OS !== 'web'}>
                     <Text style={styles.exportIcon}>📄</Text>
-                    <Text style={styles.exportText}>PDF Report</Text>
+                    <Text style={styles.exportText}>PDF Report (browser only)</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.exportBtn, { flex: 1 }, loading && { opacity: 0.6 }]} onPress={handleTallyExport} disabled={loading}>
+                <TouchableOpacity style={[styles.exportBtn, { flex: 1 }, loading && { opacity: 0.6 }]} onPress={handleTallyExport} disabled={loading || Platform.OS !== 'web'}>
                     <Text style={styles.exportIcon}>📊</Text>
-                    <Text style={styles.exportText}>Tally (XML)</Text>
+                    <Text style={styles.exportText}>Tally XML (browser only)</Text>
                 </TouchableOpacity>
             </View>
 
             <View style={styles.hint}>
-                <Text style={styles.hintText}>💡 Report opens in a new tab. Press Ctrl+P → Save as PDF to download.</Text>
+                <Text style={styles.hintText}>💡 Exports are available in a browser. Open the web app, then print or download the report.</Text>
             </View>
         </ScrollView>
     );
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
     summaryNote: { fontSize: 11, color: COLORS.TEXT_DIM, marginTop: 4 },
     exportBtn: { margin: SPACING.LG, backgroundColor: COLORS.PRIMARY, borderRadius: RADIUS.LG, padding: SPACING.LG, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACING.SM, elevation: 3 },
     exportIcon: { fontSize: 20 },
-    exportText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+    exportText: { flexShrink: 1, color: '#fff', fontSize: 14, fontWeight: '800' },
     btnRow: { flexDirection: 'row', gap: SPACING.LG, margin: SPACING.LG },
     hint: { marginHorizontal: SPACING.LG, marginBottom: SPACING.XL, padding: SPACING.MD, backgroundColor: COLORS.PRIMARY + '12', borderRadius: RADIUS.MD, borderLeftWidth: 3, borderLeftColor: COLORS.PRIMARY },
     hintText: { fontSize: 12, color: COLORS.PRIMARY, lineHeight: 20 },

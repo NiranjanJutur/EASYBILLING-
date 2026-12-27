@@ -222,7 +222,6 @@ const AccountantDashboard = () => {
             <View style={styles.statGrid}>
                 <StatCard label="Revenue" value={formatCurrency(totalRevenue)} color={COLORS.PRIMARY} icon="💰" sub={`${filtered.length} bills`} />
                 <StatCard label="GST Collected" value={formatCurrency(totalGST)} color={COLORS.SUCCESS} icon="📋" />
-                <StatCard label="Est. Profit" value={formatCurrency(totalProfit)} color="#9B59B6" icon="📈" sub="~18% margin" />
                 <StatCard label="Udhaar Book" value={formatCurrency(totalOutstanding)} color={COLORS.ERROR} icon="📓" sub={`${debtors.length} debtors`} />
             </View>
 
