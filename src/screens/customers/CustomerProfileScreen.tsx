@@ -121,7 +121,7 @@ const EditCustomerModal = ({
                         <Text style={edit.title}>Edit Customer</Text>
                         <TouchableOpacity onPress={onClose}><Text style={edit.closeBtn}>✕</Text></TouchableOpacity>
                     </View>
-                    <ScrollView style={edit.form} showsVerticalScrollIndicator={false}>
+                    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" style={edit.form} showsVerticalScrollIndicator={false}>
                         <Text style={edit.label}>Name *</Text>
                         <TextInput style={edit.input} value={name} onChangeText={setName} placeholder="Customer name" placeholderTextColor={COLORS.TEXT_DIM} />
                         <Text style={edit.label}>Phone *</Text>
@@ -241,13 +241,13 @@ const RepaymentModal = ({
 
     return (
         <Modal visible={visible} animationType="slide" transparent>
-            <View style={edit.overlay}>
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={edit.overlay}>
                 <View style={[edit.sheet, { height: 'auto', paddingBottom: 40 }]}>
                     <View style={edit.header}>
                         <Text style={edit.title}>Record Repayment</Text>
                         <TouchableOpacity onPress={onClose}><Text style={edit.closeBtn}>✕</Text></TouchableOpacity>
                     </View>
-                    <View style={edit.form}>
+                    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={edit.form}>
                         <Text style={edit.label}>Repayment Amount (₹)</Text>
                         <TextInput 
                             style={[edit.input, { fontSize: 24, fontWeight: '800', textAlign: 'center' }]} 
@@ -272,12 +272,12 @@ const RepaymentModal = ({
                                 </TouchableOpacity>
                             ))}
                         </View>
-                    </View>
+                    </ScrollView>
                     <TouchableOpacity style={[edit.saveBtn, saving && { opacity: 0.6 }]} onPress={handlePay} disabled={saving}>
                         <Text style={edit.saveBtnText}>{saving ? 'Saving...' : '✅ Confirm Payment'}</Text>
                     </TouchableOpacity>
                 </View>
-            </View>
+            </KeyboardAvoidingView>
         </Modal>
     );
 };
@@ -332,7 +332,7 @@ const CustomerProfileScreen = ({ customer: initialCustomer, onBack }: Props) => 
                 </TouchableOpacity>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
                 {/* Profile Card */}
                 <View style={styles.profileCard}>
                     <View style={styles.profileTop}>

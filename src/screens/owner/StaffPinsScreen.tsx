@@ -4,6 +4,7 @@
  * Uses `setStaffPin(ownerPin, role, newPin)` which is an atomic
  * Supabase RPC that verifies the caller is an owner first.
  */
+import KeyboardForm from '../../components/KeyboardForm';
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, TextInput,
@@ -64,7 +65,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   }, [selectedRole, ownerPin, newPin, confirmPin]);
 
   return (
-    <View style={styles.container}>
+    <KeyboardForm style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation?.goBack()}>
@@ -76,7 +77,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: SPACING.LG, paddingBottom: 100 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentContainerStyle={{ padding: SPACING.LG, paddingBottom: 100 }}>
         {/* Success banner */}
         {success && (
           <View style={styles.successBanner}>
@@ -178,7 +179,7 @@ const StaffPinsScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
           </Text>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardForm>
   );
 };
 

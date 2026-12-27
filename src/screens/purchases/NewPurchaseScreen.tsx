@@ -2,6 +2,7 @@
  * NewPurchaseScreen — Record a purchase from a supplier (stock-in).
  * Picks supplier, adds items (from existing products or new), sets charges and payment.
  */
+import KeyboardForm from '../../components/KeyboardForm';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
@@ -182,7 +183,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
   );
 
   return (
-    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
+    <KeyboardForm style={styles.container}><ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation?.goBack()}>
@@ -395,7 +396,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
 
       {/* Product picker modal */}
       <Modal visible={showProductPicker} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardForm style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Pick Product</Text>
@@ -423,12 +424,12 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               style={{ maxHeight: 400 }}
             />
           </View>
-        </View>
+        </KeyboardForm>
       </Modal>
 
       {/* Supplier picker modal */}
       <Modal visible={showSupplierPicker} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardForm style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Pick Supplier</Text>
@@ -460,12 +461,12 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               ListEmptyComponent={<Text style={styles.emptyText}>No suppliers — add one first</Text>}
             />
           </View>
-        </View>
+        </KeyboardForm>
       </Modal>
 
       {/* New supplier modal */}
       <Modal visible={showNewSupplier} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardForm style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Supplier</Text>
@@ -473,7 +474,7 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
                 <Text style={styles.modalClose}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
               <Text style={styles.miniLabel}>Name *</Text>
               <TextInput style={styles.input} value={newSup.name} onChangeText={v => setNewSup(p => ({...p, name: v}))} placeholder="Supplier name" placeholderTextColor="#aaa" />
               <Text style={styles.miniLabel}>Phone *</Text>
@@ -489,9 +490,9 @@ const NewPurchaseScreen: React.FC<{ navigation?: any }> = ({ navigation }) => {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardForm>
       </Modal>
-    </ScrollView>
+    </ScrollView></KeyboardForm>
   );
 };
 

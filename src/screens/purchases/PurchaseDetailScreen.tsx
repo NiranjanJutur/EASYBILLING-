@@ -1,6 +1,7 @@
 /**
  * PurchaseDetailScreen — View a purchase, its items, payments, and record payments.
  */
+import KeyboardForm from '../../components/KeyboardForm';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
@@ -112,7 +113,7 @@ const PurchaseDetailScreen: React.FC<{ route?: any; navigation?: any }> = ({ rou
   const balance = round2(purchase.grandTotal - purchase.amountPaid);
 
   return (
-    <ScrollView style={styles.container}>
+    <KeyboardForm style={styles.container}><ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" style={{ flex: 1 }}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation?.goBack()}>
@@ -219,8 +220,8 @@ const PurchaseDetailScreen: React.FC<{ route?: any; navigation?: any }> = ({ rou
 
       {/* Payment modal */}
       <Modal visible={showPay} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <KeyboardForm style={styles.modalOverlay}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: '90%', width: '100%', maxWidth: 520 }} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Record Payment</Text>
               <TouchableOpacity onPress={() => setShowPay(false)}>
@@ -244,10 +245,10 @@ const PurchaseDetailScreen: React.FC<{ route?: any; navigation?: any }> = ({ rou
             <TouchableOpacity style={[styles.payBtn, { marginTop: 16 }, paying && { opacity: 0.6 }]} onPress={handlePay} disabled={paying}>
               {paying ? <ActivityIndicator color="#fff" /> : <Text style={styles.payBtnText}>Pay ₹{parseFloat(payAmount) || 0}</Text>}
             </TouchableOpacity>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardForm>
       </Modal>
-    </ScrollView>
+    </ScrollView></KeyboardForm>
   );
 };
 

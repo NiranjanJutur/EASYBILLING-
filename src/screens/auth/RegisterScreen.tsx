@@ -543,7 +543,7 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
         {errors.state ? <Text style={styles.errorText}>{errors.state}</Text> : null}
         {showStates && (
           <View style={styles.stateList}>
-            <ScrollView style={styles.stateScroll} nestedScrollEnabled>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" style={styles.stateScroll} nestedScrollEnabled>
               {INDIAN_STATES.map(s => (
                 <TouchableOpacity
                   key={s.code}
