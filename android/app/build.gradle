@@ -45,6 +45,7 @@ react {
 
     /* Hermes Commands */
     hermesFlags = ["-O"]
+    extraPackagerArgs = ["--max-workers", "2"]
 
     /* Autolinking */
     autolinkLibrariesWithApp()
@@ -118,6 +119,7 @@ android {
             initWith release
             applicationIdSuffix ".preview"
             versionNameSuffix "-preview"
+            manifestPlaceholders = [usesCleartextTraffic: "false"]
             matchingFallbacks = ['release']
             signingConfig signingConfigs.debug
             minifyEnabled false
