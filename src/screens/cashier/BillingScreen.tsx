@@ -463,16 +463,18 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         <Text style={styles.cartName}>{item.name}</Text>
         <Text style={styles.cartSub}>
           ₹{item.price} × {item.qty} {item.unit}
-          {item.gst > 0 ? `  +${item.gst}% GST` : ''}
+          {item.gst > 0 ? `  ${item.gst}% GST included` : ''}
         </Text>
       </View>
       <View style={styles.qtyControl}>
-        <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, -1)}>
+        <TouchableOpacity style={styles.qtyBtn} accessibilityLabel={`Decrease quantity for ${item.name}`} onPress={() => updateQty(item.productId, -1)}>
           <Text style={styles.qtyBtnText}>−</Text>
         </TouchableOpacity>
         <TextInput
           style={styles.qtyNum}
           keyboardType="decimal-pad"
+          inputMode="decimal"
+          selectTextOnFocus
           accessibilityLabel={`Quantity for ${item.name}`}
           value={quantityDrafts[item.productId] ?? String(item.qty)}
           onChangeText={value => {
@@ -481,7 +483,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
             if (/^\d+(?:\.\d{1,3})?$/.test(value) && Number.isFinite(qty) && qty > 0) setCart(prev => prev.map(line => line.productId === item.productId ? { ...line, qty, gstAmount: lineGST(line.price, qty, line.gst), total: lineTotal(line.price, qty, line.gst) } : line));
           }}
         />
-        <TouchableOpacity style={styles.qtyBtn} onPress={() => updateQty(item.productId, 1)}>
+        <TouchableOpacity style={styles.qtyBtn} accessibilityLabel={`Increase quantity for ${item.name}`} onPress={() => updateQty(item.productId, 1)}>
           <Text style={styles.qtyBtnText}>+</Text>
         </TouchableOpacity>
       </View>
@@ -524,7 +526,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
         </View>
       )}
       {/* Product grid */}
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         <View style={styles.productGrid}>
           {filtered.length === 0 ? (
             <Text style={styles.emptyText}>No products found</Text>
@@ -545,7 +547,7 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
   // ── Cart panel ─────────────────────────────────────────────────────────────
   const renderCartPanel = () => (
     <View style={[styles.cartPanel, isWide && styles.cartPanelWide]}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }}>
         {/* Cart header with item count and total */}
         <View style={styles.cartHeader}>
           <View style={styles.cartHeaderLeft}>
@@ -734,19 +736,6 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
               </View>
             )}
 
-            {/* Checkout button */}
-            <TouchableOpacity
-              style={[styles.checkoutBtn, loading && styles.disabled]}
-              onPress={handleCheckout}
-              disabled={loading}
-            >
-              {loading
-                ? <ActivityIndicator color="#fff" />
-                : <Text style={styles.checkoutText}>
-                    {payment === 'UPI' ? `Payment received · Complete bill — ₹${totals.grandTotal.toFixed(2)}` : `Checkout — ₹${totals.grandTotal.toFixed(2)}`}
-                  </Text>
-              }
-            </TouchableOpacity>
           </>
         )}
       </ScrollView>
@@ -790,11 +779,23 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
           {renderCartPanel()}
         </View>
       ) : (
-        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           {renderProductsPanel()}
           {renderCartPanel()}
         </ScrollView>
       )}
+
+      <View style={styles.payDock}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.totalLabel}>Total</Text>
+          <Text style={styles.grandValue}>₹{totals.grandTotal.toFixed(2)}</Text>
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Pay bill"
+          style={[styles.payButton, (loading || cart.length === 0) && styles.disabled]}
+          disabled={loading || cart.length === 0} onPress={handleCheckout}>
+          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.checkoutText}>{payment === 'UPI' ? 'Confirm payment' : 'Pay'}</Text>}
+        </TouchableOpacity>
+      </View>
 
       {/* ── Customer picker modal ─────────────────────────────────────────── */}
       <Modal visible={showCustomerPicker} animationType="fade" transparent>
@@ -1108,6 +1109,8 @@ export const BillingScreen: React.FC<{ route?: { params?: RouteParams } }> = ({ 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  payDock: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderTopWidth: 1, borderTopColor: COLORS.BORDER, backgroundColor: COLORS.WHITE },
+  payButton: { minHeight: 52, minWidth: 120, padding: 14, borderRadius: 12, backgroundColor: COLORS.PRIMARY, alignItems: 'center', justifyContent: 'center' },
   container:            { flex: 1, backgroundColor: COLORS.BACKGROUND },
   center:               { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText:          { marginTop: 12, color: '#666' },
@@ -1184,7 +1187,7 @@ const styles = StyleSheet.create({
   cartSub:              { fontSize: 12, color: '#888', marginTop: 2 },
   cartTotal:            { fontSize: 14, fontWeight: '700', color: COLORS.PRIMARY, minWidth: 64, textAlign: 'right' as const },
   qtyControl:           { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12 },
-  qtyBtn:               { width: 28, height: 28, borderRadius: 14, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#f8f9fa' },
+  qtyBtn:               { width: 48, height: 48, borderRadius: 14, borderWidth: 0.5, borderColor: '#ddd', alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#f8f9fa' },
   qtyBtnText:           { fontSize: 18, color: '#333', lineHeight: 22 },
   qtyNum:               { fontSize: 14, fontWeight: '600', minWidth: 20, textAlign: 'center' as const },
 
