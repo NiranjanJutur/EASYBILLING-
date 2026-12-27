@@ -1,3 +1,4 @@
+import MobileTabBar from '../components/MobileTabBar';
 import React from 'react';
 import { Text, View, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -104,7 +105,7 @@ const navItemsForRole = (role: string) => NAV_ITEMS[role] || NAV_ITEMS.CASHIER;
 const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="godown" component={GodownScreen} options={hideOnMobile(isDesktop)} />
@@ -119,7 +120,7 @@ const OwnerTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
 const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="billing" component={BillingScreen} />
@@ -131,7 +132,7 @@ const CashierTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; 
 const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="home">{(props) => <HomeScreen {...props} role={role} lang={lang} />}</Tab.Screen>
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="purchases" component={PurchasesListScreen} />
@@ -144,7 +145,7 @@ const StockTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; is
 const AccountantTabs = ({ role, lang, isDesktop }: { role: string; lang: Language; isDesktop: boolean }) => {
     const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
     return (
-        <Tab.Navigator screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
+        <Tab.Navigator tabBar={props => isDesktop ? null : <MobileTabBar {...props} lang={lang} />} screenOptions={({ route }) => getTabOptions(t, route.name, isDesktop)}>
             <Tab.Screen name="dashboard" component={AccountantDashboard} />
             <Tab.Screen name="items" component={InventoryScreen} />
             <Tab.Screen name="customers" component={CustomersScreen} />
