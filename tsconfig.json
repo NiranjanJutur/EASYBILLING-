@@ -4,6 +4,7 @@
     "jsx": "react-native",
     "esModuleInterop": true,
     "skipLibCheck": true,
+    "moduleSuffixes": [".native", ""],
     "lib": [
       "es2020",
       "dom"
@@ -13,8 +14,15 @@
     ]
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx"
+    "src/App.tsx",
+    "src/App.web.tsx",
+    "src/**/*.web.ts",
+    "src/**/*.web.tsx",
+    "src/types/**/*.d.ts",
+    "__tests__/**/*.ts",
+    "__tests__/**/*.tsx",
+    "vite.config.ts",
+    "vite.config.web.ts"
   ],
   "exclude": [
     "**/node_modules",

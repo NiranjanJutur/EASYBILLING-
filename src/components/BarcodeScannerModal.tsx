@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Vibration,
+  Linking,
 } from 'react-native';
 import { CodeScanner } from 'react-native-vision-camera-barcode-scanner';
 import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
@@ -50,11 +51,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const [scannerError, setScannerError] = useState<string | null>(null);
   const lastScanned = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
-  useEffect(() => {
-    if (visible && !hasPermission && canRequestPermission) {
-      requestPermission().catch(() => undefined);
+  const handlePermission = async () => {
+    setScannerError(null);
+    try {
+      if (canRequestPermission) await requestPermission();
+      else await Linking.openSettings();
+    } catch {
+      setScannerError('Camera settings could not be opened. Close the scanner and enter the barcode manually.');
     }
-  }, [visible, hasPermission, canRequestPermission, requestPermission]);
+  };
 
   useEffect(() => {
     if (!visible) {
@@ -120,15 +125,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               <Text style={styles.permissionDesc}>
                 ShopLedger uses your device camera for instant offline barcode scanning at checkout.
               </Text>
-              {canRequestPermission ? (
-                <TouchableOpacity style={styles.allowButton} onPress={() => requestPermission()}>
-                  <Text style={styles.allowButtonText}>Allow Camera Access</Text>
-                </TouchableOpacity>
-              ) : (
+              {!canRequestPermission && (
                 <Text style={styles.permissionWarning}>
-                  Permission was denied. Please enable camera permissions in your device Settings.
+                  Camera access is off. Enable it in Settings or close the scanner to enter the barcode manually.
                 </Text>
               )}
+              <TouchableOpacity style={styles.allowButton} onPress={handlePermission} accessibilityRole="button">
+                <Text style={styles.allowButtonText}>{canRequestPermission ? 'Allow camera access' : 'Open settings'}</Text>
+              </TouchableOpacity>
+              {scannerError ? <Text style={styles.permissionWarning}>{scannerError}</Text> : null}
             </View>
           ) : !device ? (
             <View style={styles.permissionBox}>

@@ -381,13 +381,13 @@ const RegisterScreen = ({ onComplete }: RegisterScreenProps) => {
     setIsSaving(true);
     try {
       const reg = buildRegistration(data);
-      await saveRegistration(reg);
       // Seed the owner PIN into every registered store so a store switch never
       // leaves the owner locked out on a local-first installation.
       await seedOwnerPin('sms', data.ownerName!.trim(), data.ownerPin!);
       await Promise.all((reg.additionalStores || []).map(store =>
         seedOwnerPin(`sms-${store.id}`, data.ownerName!.trim(), data.ownerPin!),
       ));
+      await saveRegistration(reg);
       onComplete();
     } catch (err: any) {
       setErrors({ save: err?.message || 'Could not save' });

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
     View, Text, StyleSheet, FlatList, TouchableOpacity,
-    TextInput, RefreshControl, Modal, ScrollView, Share, Alert, ActivityIndicator,
+    TextInput, RefreshControl, Modal, ScrollView, Alert, ActivityIndicator,
 } from 'react-native';
 import { COLORS, SPACING, RADIUS } from '../../config/theme';
 import { getTransactions } from '../../services/firebase/firestoreService';
@@ -11,6 +11,7 @@ import { useStore } from '../../context/StoreContext';
 import { generateGSTBillPDF } from '../../services/pdf/pdfService';
 import { computeTax, invoiceMatchesCharge } from '../../services/billing/taxCalc';
 import { buildBillMessage, shareNativePDF } from '../../services/whatsapp/whatsappService';
+import { shareBillText } from '../../services/billing/billShareService';
 
 const PAYMENT_COLORS: Record<string, string> = {
     CASH: '#27ae60', UPI: COLORS.PRIMARY, CARD: '#2980B9',
@@ -208,8 +209,13 @@ const BillsHistoryScreen = () => {
             paymentSplit: selectedBill.paymentSplit,
             billerName: selectedBill.cashierName ?? selectedBill.cashierId,
             upiId: activeStore.upiId,
+            storeInfo: activeStore,
         });
-        try { await Share.share({ title: `Bill ${selectedBill.billNo}`, message }); }
+        try {
+            const result = await shareBillText(`Bill ${selectedBill.billNo}`, message);
+            if (result === 'copied') Alert.alert('Bill copied', 'Paste it into a message to share it.');
+            if (result === 'unavailable') Alert.alert('Share unavailable', 'Try the PDF option instead.');
+        }
         catch { Alert.alert('Share unavailable', 'Could not open the share options.'); }
     }, [selectedBill, activeStore]);
 

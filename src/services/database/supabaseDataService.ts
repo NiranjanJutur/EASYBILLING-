@@ -254,6 +254,7 @@ export const addProduct = async (product: Omit<Product, 'id'>, id?: string): Pro
     .select('id')
     .single();
   if (error) fail(error);
+  if (!data) throw new Error('Product save returned no record');
   return data.id;
 };
 
@@ -323,6 +324,7 @@ export const addCustomer = async (customer: Omit<Customer, 'id'>, id?: string): 
   const { data, error } = await supabase
     .from('customers').insert([row]).select('id').single();
   if (error) fail(error);
+  if (!data) throw new Error('Customer save returned no record');
   return data.id;
 };
 
@@ -388,6 +390,7 @@ export const addTransaction = async (txn: Omit<Transaction, 'id'>, id?: string):
       .select('id')
       .single();
     if (e2) fail(e2);
+    if (!d2) throw new Error('Transaction save returned no record');
     return d2.id;
   }
   return data.id;

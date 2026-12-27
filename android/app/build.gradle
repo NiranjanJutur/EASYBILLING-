@@ -44,7 +44,6 @@ react {
     // extraPackagerArgs = []
 
     /* Hermes Commands */
-    hermesCommand = "$rootDir/../hermesc-noop.bat"
     hermesFlags = ["-O"]
 
     /* Autolinking */
@@ -102,9 +101,6 @@ android {
                 storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
                 keyAlias System.getenv('ANDROID_KEY_ALIAS')
                 keyPassword System.getenv('ANDROID_KEY_PASSWORD')
-            } else {
-                // Local verification still works without release credentials.
-                initWith signingConfigs.debug
             }
         }
     }
@@ -118,6 +114,14 @@ android {
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
+        preview {
+            initWith release
+            applicationIdSuffix ".preview"
+            versionNameSuffix "-preview"
+            matchingFallbacks = ['release']
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
     }
 
     packagingOptions {
@@ -126,6 +130,23 @@ android {
         pickFirst 'lib/armeabi-v7a/libc++_shared.so'
         pickFirst 'lib/arm64-v8a/libc++_shared.so'
     }
+}
+
+def requireReleaseSigning = tasks.register('requireReleaseSigning') {
+    doLast {
+        def signingVariables = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']
+        def missing = signingVariables.findAll { !System.getenv(it) }
+        if (!missing.empty) {
+            throw new GradleException("Missing Android release signing configuration: " + missing.join(', '))
+        }
+        if (!file(System.getenv('ANDROID_KEYSTORE_PATH')).isFile()) {
+            throw new GradleException('Android release keystore file does not exist')
+        }
+    }
+}
+
+tasks.matching { it.name in ['packageRelease', 'signReleaseBundle', 'assembleRelease', 'bundleRelease'] }.configureEach {
+    dependsOn(requireReleaseSigning)
 }
 
 dependencies {

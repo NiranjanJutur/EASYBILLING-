@@ -26,6 +26,7 @@ ios/build/
 *.aab
 *.ipa
 *.keystore
+*.jks
 
 # ─── Expo / React Native ─────────────────────────────────────────────────────
 .expo/

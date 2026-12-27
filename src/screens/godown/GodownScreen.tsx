@@ -5,6 +5,7 @@ import { getGodownProducts, addGodownProduct, pullStockToLocalStore } from '../.
 import { Product } from '../../models/Product';
 import { formatCurrency } from '../../utils/billingUtils';
 import AddProductModal from '../../components/AddProductModal';
+import { DATA_MODE } from '../../services/firebase/firestoreService';
 
 const stockColor = (stock: number, min: number) =>
     stock === 0 ? COLORS.ERROR : stock <= min ? COLORS.WARNING : COLORS.SUCCESS;
@@ -15,11 +16,18 @@ const GodownScreen = () => {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
+    const [error, setError] = useState('');
 
     const loadProducts = useCallback(async () => {
-        const data = await getGodownProducts();
-        setProducts(data);
-        setLoading(false);
+        if (DATA_MODE !== 'SUPABASE') return;
+        setError('');
+        try {
+            setProducts(await getGodownProducts());
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'Could not load godown stock');
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
     useEffect(() => { loadProducts(); }, [loadProducts]);
@@ -73,13 +81,14 @@ const GodownScreen = () => {
             <View style={styles.header}>
                 <View>
                     <Text style={styles.title}>Central Godown</Text>
-                    <Text style={styles.subtitle}>{products.length} products in Godown</Text>
+                    <Text style={styles.subtitle}>{DATA_MODE === 'SUPABASE' ? `${products.length} products · internet required` : 'Central godown needs cloud sync and internet access'}</Text>
                 </View>
-                <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
+                {DATA_MODE === 'SUPABASE' && <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
                     <Text style={styles.addBtnText}>➕ Add to Godown</Text>
-                </TouchableOpacity>
+                </TouchableOpacity>}
             </View>
 
+            {DATA_MODE === 'SUPABASE' && <>
             <View style={styles.searchBox}>
                 <Text style={styles.searchIcon}>🔍</Text>
                 <TextInput
@@ -101,11 +110,12 @@ const GodownScreen = () => {
                     <View style={styles.center}>
                         <Text style={styles.emptyIcon}>🏢</Text>
                         <Text style={styles.emptyText}>
-                            {loading ? 'Loading...' : 'No products in Godown.'}
+                            {loading ? 'Loading...' : error || 'No products in Godown.'}
                         </Text>
                     </View>
                 }
             />
+            </>}
 
             <AddProductModal 
                 visible={showAddModal} 

@@ -57,7 +57,7 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
     return suppliers.filter(s =>
       s.name.toLowerCase().includes(q) ||
       (s.phone ?? '').includes(q) ||
-      (s.gstin ?? '').toLowerCase().includes(q));
+      (s.gstNumber ?? '').toLowerCase().includes(q));
   }, [suppliers, search]);
 
   const openAdd = useCallback(() => {
@@ -68,7 +68,7 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
 
   const openEdit = useCallback((s: Supplier) => {
     setEditing(s);
-    setName(s.name); setPhone(s.phone ?? ''); setGstin(s.gstin ?? ''); setAddress(s.address ?? '');
+    setName(s.name); setPhone(s.phone ?? ''); setGstin(s.gstNumber ?? ''); setAddress(s.address ?? '');
     setShowForm(true);
   }, []);
 
@@ -78,9 +78,13 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
     try {
       const data: SupplierInput = {
         name: name.trim(),
-        phone: phone.trim() || undefined,
-        gstin: gstin.trim() || undefined,
-        address: address.trim() || undefined,
+        phone: phone.trim(),
+        gstNumber: gstin.trim() || null,
+        address: address.trim(),
+        city: editing?.city ?? '',
+        paymentTerms: editing?.paymentTerms ?? 'cash',
+        creditDays: editing?.creditDays ?? 0,
+        notes: editing?.notes,
       };
       if (editing) {
         await updateSupplier(editing.id, data);
@@ -161,7 +165,7 @@ const SuppliersListScreen: React.FC<{ navigation?: any }> = ({ navigation }) => 
                 <Text style={styles.cardName}>{s.name}</Text>
                 <Text style={styles.cardSub}>
                   {s.phone ?? ''}
-                  {s.gstin ? ` · ${s.gstin}` : ''}
+                  {s.gstNumber ? ` · ${s.gstNumber}` : ''}
                 </Text>
                 {s.address ? <Text style={styles.cardAddr}>{s.address}</Text> : null}
               </View>

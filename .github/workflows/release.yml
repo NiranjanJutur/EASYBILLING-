@@ -28,6 +28,8 @@ jobs:
         run: npm ci --legacy-peer-deps
       - name: Run tests
         run: npm test -- --runInBand
+      - name: Type check Android and web
+        run: npm run typecheck
       - name: Build web app
         run: npm run web:build
       - name: Deploy to Vercel production
@@ -70,10 +72,6 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
           echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/app/release.keystore" >> "$GITHUB_ENV"
-      - name: Bundle application
-        run: |
-          mkdir -p android/app/src/main/assets
-          npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
       - name: Build release APK
         working-directory: android
         run: |
